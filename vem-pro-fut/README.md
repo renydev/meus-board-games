@@ -1,34 +1,55 @@
 # Vem pro Fut: protótipo 2D
 
-Deckbuilding de futebol com cabo de guerra, jogável contra a máquina. Serve para testar as Regras v0 com o "Baralho mínimo para playtest".
+Deckbuilding de futebol com cabo de guerra, jogável contra a máquina.
 
 ## Jogar
 
 Abra `index.html` no navegador. Não precisa instalar nada.
 
+## Regras v1: disputa lance a lance
+
+A v0 (cartas viradas para baixo, comparar somas) não tinha decisão: jogar tudo era sempre o melhor. Na v1:
+
+1. **Abrir.** Quem tem a bola escolhe a jogada e joga uma ou mais cartas abertas:
+   - **Passe:** avança 1 casa.
+   - **Lançamento:** avança 2, mas a defesa começa com 2.
+   - **Chute:** vale gol. Só do Ataque (goleiro começa com 3) ou da Grande área (começa com 1).
+2. **Cobrir ou desistir.** O rival supera o total ou desiste. A vez alterna até alguém desistir. Toda carta jogada é gasta.
+3. **Resultado.** O ataque vence: avança e compra 1 carta a mais (embalo), ou faz o gol. A defesa vence: rouba a bola, ganha 1 de Torcida e +2 no lance seguinte (contra-ataque).
+
+Toda carta tem Ataque e Defesa, e a mão é uma só: gastar atacando enfraquece a defesa.
+
+Outras decisões:
+
+- **Falta:** a defesa para um passe ou lançamento. O rival mantém a bola e ganha +2. São 2 por time, e a segunda expulsa (compra 1 carta a menos por lance).
+- **Impedimento:** rouba a bola de um passe ou lançamento que entraria na área.
+- **Segurar a bola:** compra 2 cartas a mais e gasta 5 minutos. Não vale duas vezes seguidas.
+- **Mercado:** abre entre os lances. A carta comprada vai para o topo do monte. A Contusão vai para o topo do monte do rival.
+- **Tempo:** 18 lances de 5 minutos, com 2 cartas por lance e limite de 7 na mão. A saída do segundo tempo troca de time. No empate, até 6 lances de gol de ouro, depois Torcida, depois moeda.
+
+## O que a simulação mostra
+
+| Medida | v0 | v1 |
+| --- | --- | --- |
+| Gols por partida | 1,7 | 3,1 |
+| Coberturas por partida | não existiam | 36 |
+| Vitória de quem começa | 74% | 54% |
+| Partidas sem gol decisivo | 45% | 5% |
+| "Jogar tudo" contra a máquina | 47% de vitórias | perde 100% |
+
+São partidas máquina × máquina: indicam equilíbrio, não diversão. Repita com `node tools/simulate.js 1000`, ou um cenário só: `node tools/simulate.js 1000 normal`.
+
 ## Estrutura
 
 | Arquivo | O que tem |
 | --- | --- |
-| `src/cards.js` | Cartas, formações, times e quantidades. **Para balancear, mexa só aqui.** |
+| `src/cards.js` | Cartas, formações, jogadas e números. **Para balancear, mexa só aqui.** |
 | `src/engine.js` | Regras, sem tela |
 | `src/ai.js` | Adversário (normal e fácil). Usa só informação pública |
 | `src/ui.js`, `style.css`, `index.html` | Interface |
-| `tests/` | Testes das regras: `node --test tests/engine.test.js` |
-| `tools/simulate.js` | Simula partidas máquina × máquina: `node tools/simulate.js 5000` |
-
-## Suposições onde a regra não fecha
-
-1. Depois do gol, quem sofreu dá a saída.
-2. Impedimento mantém a posse com o atacante, e a bola fica onde estava antes do puxão. "Ataque" e "Grande área" são vistos por quem ataca.
-3. Só entram na jogada cartas com valor no papel da vez. Cartas sem uso, como a Contusão, ficam presas na mão até serem queimadas. A opção "Blefe" permite jogá-las valendo 0.
-4. Substituição e Carta de Gol são ações imediatas: não contam na quantidade mostrada ao rival e só vão para o descarte no fim da rodada.
-5. Formação comprada entra em campo na hora e substitui a anterior. O bônus de contra-ataque do 4-5-1 vale +2 de Ataque.
-6. Dá para comprar no próprio turno e também entre as rodadas. Entre as rodadas, quem atacou compra primeiro.
-7. Carta queimada pela Substituição fica fora até o fim da partida.
-
-A Corrida Lateral não está no baralho mínimo. Entra por padrão, como opção, porque é a única carta que testa a fadiga.
+| `tests/` | `node --test tests/engine.test.js` |
+| `tools/simulate.js` | Simulador |
 
 ## Fora deste protótipo
 
-Torneio, as outras formações (4-2-3-1, 3-5-2, 3-4-3, 4-1-4-1, 5-3-2) e as cartas de craques.
+Torneio, as formações 4-2-3-1, 3-4-3 e 4-1-4-1, e as cartas de craques.

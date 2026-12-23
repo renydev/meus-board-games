@@ -20,10 +20,11 @@
 <main>
   <div class="mesa">
     <section id="rival" class="rival" aria-label="Adversário"></section>
-    <section class="campo" aria-label="Campo"><svg id="pitch" viewBox="0 0 1000 360" role="img"></svg></section>
-    <section id="duel" class="duel" aria-label="Cartas na mesa"></section>
+    <section class="campo" aria-label="Campo"><svg id="pitch" viewBox="0 0 1000 360" role="img"></svg><div id="shout" class="shout" aria-hidden="true"></div></section>
+    <section id="duel" class="duel" aria-label="Disputa"></section>
     <section class="vez">
       <p id="status" role="status"></p>
+      <div id="plays" class="plays"></div>
       <div id="controls" class="controls"></div>
     </section>
     <section id="hand" class="hand" aria-label="Sua mão"></section>
@@ -52,9 +53,8 @@
       <label><input type="radio" name="nivel" value="facil"> Fácil</label>
     </fieldset>
     <fieldset>
-      <legend>Variações para testar</legend>
-      <label><input type="checkbox" name="fadiga" checked> Corrida Lateral no mercado (testa a fadiga)</label>
-      <label><input type="checkbox" name="blefe"> Blefe: jogar qualquer carta, valendo 0 se não servir</label>
+      <legend>Sua formação</legend>
+      <div id="formations"></div>
     </fieldset>
     <button type="submit" class="primary">Começar partida</button>
   </form>
@@ -63,15 +63,14 @@
 <dialog id="dlg-rules" aria-labelledby="t-rules">
   <h2 id="t-rules">Como se joga</h2>
   <ul>
-    <li>São 9 rodadas. Quem fizer mais gols vence.</li>
-    <li>Quem ataca joga cartas viradas para baixo. Quem defende vê só a quantidade e responde.</li>
-    <li>Ataque maior: a bola anda 1 casa. Empate: nada muda. Defesa maior: a posse vira.</li>
-    <li>Passou da Grande área adversária, é gol. A bola volta ao meio e quem sofreu dá a saída.</li>
-    <li>O gol rende uma Carta de Gol para quem marcou e 3 de Torcida para quem sofreu.</li>
-    <li>Dribles dão 1 de Torcida quando jogados. Use a Torcida para comprar cartas no seu turno ou entre as rodadas.</li>
-    <li>Cartas compradas vão para o descarte. Contusão vai para o descarte do adversário.</li>
-    <li>Cartas com fadiga são queimadas depois do uso e ficam fora até o fim da partida.</li>
-    <li>Empate em gols: vale a soma de Ataque do baralho, depois o número de cartas, depois a moeda.</li>
+    <li><strong>O lance.</strong> Quem tem a bola escolhe a jogada e abre com uma ou mais cartas. O rival responde superando o total ou desiste. A vez alterna até alguém desistir.</li>
+    <li><strong>Passe</strong> avança 1 casa. <strong>Lançamento</strong> avança 2, mas a defesa começa com 2. <strong>Chute</strong> vale gol: da Grande área o goleiro começa com 1, do Ataque com 3.</li>
+    <li><strong>As cartas servem para os dois lados.</strong> Usam Ataque quando você tem a bola e Defesa quando não tem. O que você gasta agora faz falta depois.</li>
+    <li><strong>Avançou:</strong> compra 1 carta a mais. <strong>Roubou a bola:</strong> ganha 1 de Torcida e contra-ataque de +2 no lance seguinte.</li>
+    <li><strong>Falta:</strong> para um passe ou lançamento, mas o rival fica com a bola e +2. São 2 por time, e a segunda expulsa um jogador: você compra 1 carta a menos por lance.</li>
+    <li><strong>Segurar a bola:</strong> compra 2 cartas a mais e gasta 5 minutos. Não vale duas vezes seguidas.</li>
+    <li><strong>Mercado:</strong> abre entre os lances. A carta comprada vai para o topo do seu monte. Dribles jogados rendem Torcida, e sofrer gol rende 3.</li>
+    <li><strong>Tempo:</strong> cada lance dura 5 minutos e todos compram 2 cartas entre eles, até o limite de 7. A saída do segundo tempo troca de time. Se empatar, há 30 minutos de gol de ouro. Depois vence quem tiver mais Torcida.</li>
   </ul>
   <form method="dialog"><button class="primary">Fechar</button></form>
 </dialog>

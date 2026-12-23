@@ -53,31 +53,49 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; ma
 .dado { color: var(--tinta-2); }
 
 /* Campo */
-.campo svg { display: block; width: 100%; height: auto; max-height: 36vh; border-radius: 10px; background: var(--grama); }
+.campo svg { display: block; width: 100%; height: auto; max-height: 32vh; border-radius: 10px; background: var(--grama); }
 .zona-nome { font: 600 15px "Segoe UI", system-ui, sans-serif; fill: rgb(255 255 255 / .85); text-anchor: middle; }
 .peca, #ball { transition: transform .6s cubic-bezier(.3, .8, .3, 1); }
 #ball.gol { transition-duration: .9s; }
 
-/* Duelo */
-.duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; min-height: 92px; }
-.lado-duelo { display: flex; flex-wrap: wrap; gap: 6px; }
+.campo { position: relative; }
+.alvo { fill: none; stroke: var(--torcida); stroke-width: 5; stroke-dasharray: 12 9; stroke-linecap: round; }
+.alvo-fim { fill: var(--torcida); stroke: var(--tinta); stroke-width: 2; }
+.shout { position: absolute; inset: 0; display: grid; place-items: center; font: 700 clamp(3rem, 11vw, 8rem)/1 var(--display); color: var(--torcida); -webkit-text-stroke: 3px var(--tinta); paint-order: stroke fill; pointer-events: none; opacity: 0; }
+.shout.on { animation: grito 2s ease-out; }
+@keyframes grito { 0% { opacity: 0; transform: scale(.4); } 15% { opacity: 1; transform: scale(1.12); } 25%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+.cartao { display: inline-block; width: 11px; height: 16px; border-radius: 2px; background: #ffcb2e; box-shadow: 0 0 0 1px var(--tinta); margin-left: 4px; }
+.cartao.vermelho { background: #c4202b; }
+
+/* Disputa */
+.duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px 16px; align-items: center; min-height: 128px; }
+.lado-duelo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .lado-duelo:first-child { justify-content: flex-end; }
-.lado-duelo .verso { width: 54px; height: 76px; }
-.mini { width: 74px; height: 84px; padding: 6px; background: var(--papel); border-radius: 5px; border-top: 5px solid var(--faixa); box-shadow: 0 0 0 1px var(--linha); font-size: .75rem; line-height: 1.15; display: flex; flex-direction: column; justify-content: space-between; }
+.mini { width: 74px; height: 80px; padding: 6px; background: var(--papel); border-radius: 5px; border-top: 5px solid var(--faixa); box-shadow: 0 0 0 1px var(--linha); font-size: .75rem; line-height: 1.15; display: flex; flex-direction: column; justify-content: space-between; }
 .mini b { font: 700 1.5rem/1 var(--display); }
-.resultado { text-align: center; min-width: 170px; }
-.resultado .conta { font: 700 2.2rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.bonus { font-size: .82rem; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: var(--tinta); color: #fff; }
+.resultado { text-align: center; min-width: 200px; }
+.resultado .conta { font: 700 2.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .resultado p { margin: 4px 0 0; }
-.vazio { color: var(--tinta-2); align-self: center; }
+.cabo { grid-column: 1 / -1; height: 12px; border-radius: 6px; overflow: hidden; background: var(--ataque); display: flex; box-shadow: 0 0 0 1px var(--tinta); }
+.cabo i { background: var(--defesa); border-right: 4px solid #fff; transition: width .4s cubic-bezier(.3, .8, .3, 1); }
+.cabo.parado { background: var(--linha); box-shadow: none; } .cabo.parado i { background: var(--linha); }
 
 /* Vez do jogador */
-.vez { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; border-top: 1px solid var(--linha); padding-top: 10px; }
-.vez p { margin: 0; font-size: 1.05rem; }
-.controls { display: flex; gap: 8px; flex: none; }
+.vez { border-top: 1px solid var(--linha); padding-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; min-height: 96px; }
+.vez p { margin: 0; font-size: 1.05rem; grid-column: 1 / -1; min-height: 1.45em; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; grid-column: 2; }
+.plays { display: flex; gap: 8px; flex-wrap: wrap; }
+.jogada { text-align: left; background: var(--papel); border: 1px solid var(--linha); border-radius: 6px; padding: 5px 12px; line-height: 1.25; }
+.jogada b { display: block; font: 700 1.05rem/1.2 var(--display); }
+.jogada span { font-size: .8rem; color: var(--tinta-2); }
+.jogada[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--tinta); border-color: var(--tinta); }
+.jogada:hover:not(:disabled) { border-color: var(--tinta); }
+.jogada:disabled { background: transparent; opacity: .6; }
 
 /* Mão */
-.hand { display: flex; justify-content: center; gap: 12px; padding: 14px 4px 4px; min-height: 190px; }
-.carta { --faixa: var(--tinta-2); position: relative; width: 122px; height: 170px; flex: none; text-align: left; background: var(--papel); border: 0; border-top: 9px solid var(--faixa); border-radius: 8px; box-shadow: 0 0 0 1px var(--linha), 0 3px 0 var(--linha); padding: 8px 10px; display: flex; flex-direction: column; transition: transform .12s; }
+.hand { display: flex; justify-content: safe center; gap: 10px; padding: 14px 4px 6px; min-height: 184px; overflow-x: auto; }
+.carta { --faixa: var(--tinta-2); position: relative; width: 118px; height: 164px; flex: none; text-align: left; background: var(--papel); border: 0; border-top: 9px solid var(--faixa); border-radius: 8px; box-shadow: 0 0 0 1px var(--linha), 0 3px 0 var(--linha); padding: 8px 10px; display: flex; flex-direction: column; transition: transform .12s; }
 .carta:disabled { background: #eef3f6; color: var(--tinta-2); }
 .carta:hover:not(:disabled) { transform: translateY(-5px); }
 .carta[aria-pressed="true"] { transform: translateY(-12px); box-shadow: 0 0 0 3px var(--tinta), 0 6px 0 var(--linha); }
@@ -85,6 +103,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; ma
 .carta .valores { display: flex; gap: 12px; margin-top: auto; }
 .valor { display: flex; flex-direction: column; font-size: .78rem; line-height: 1.2; }
 .valor b { font: 700 2.2rem/1 var(--display); }
+
+.valor.inativo { opacity: .5; } .valor.inativo b { font-size: 1.3rem; } .carta .valores { align-items: flex-end; }
 .valor.atk { color: var(--ataque); } .valor.def { color: var(--defesa); }
 .carta .texto { font-size: .82rem; line-height: 1.25; margin-top: 6px; }
 .tag { align-self: flex-start; font-size: .78rem; font-weight: 600; line-height: 1.3; padding: 1px 6px; border-radius: 4px; background: var(--torcida); color: var(--tinta); margin-top: 5px; }
@@ -110,6 +130,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; ma
 .log li { padding: 3px 0; display: grid; grid-template-columns: 24px 1fr; }
 .log li span { color: var(--tinta-2); font-variant-numeric: tabular-nums; }
 
+.chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.chip { background: var(--papel); border: 1px solid var(--linha); border-radius: 5px; padding: 5px 2px; font-weight: 600; }
+.chip:disabled { background: transparent; color: var(--tinta-2); } .chip:hover:not(:disabled) { border-color: var(--tinta); }
+
 /* Diálogos */
 dialog { border: 0; border-radius: 12px; padding: 24px; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; color: var(--tinta); }
 dialog::backdrop { background: rgb(20 40 60 / .6); }
@@ -131,10 +155,9 @@ fieldset label { display: block; padding: 3px 0; }
 @media (max-width: 640px) {
   .placar { grid-template-columns: 1fr auto; padding: 8px 12px; gap: 6px 12px; }
   .score { grid-row: 2; grid-column: 1 / -1; justify-content: center; flex-wrap: wrap; }
-  .hand { justify-content: flex-start; overflow-x: auto; }
   .carta { width: 108px; }
-  .duel { gap: 8px; } .resultado { min-width: 96px; font-size: .88rem; }
-  .mini { width: 58px; font-size: .66rem; } .lado-duelo .verso { width: 34px; height: 48px; }
-  .vez { flex-direction: column; align-items: stretch; } .controls .primary { flex: 1; }
+  .duel { gap: 4px 8px; } .resultado { min-width: 110px; font-size: .88rem; }
+  .mini { width: 56px; height: 66px; padding: 4px; font-size: .64rem; }
+  .vez { grid-template-columns: 1fr; } .controls { grid-column: 1; justify-content: stretch; } .controls button { flex: 1 1 40%; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .shout.on { animation-timing-function: steps(1); } }
