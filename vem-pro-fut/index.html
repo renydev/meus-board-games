@@ -9,6 +9,7 @@
 </head>
 <body>
 <div id="cena" class="cena" role="img" aria-label="Estádio"></div>
+<div id="campo" class="campo" role="group" aria-label="Casas do campo"></div>
 <div id="avisos" class="avisos" aria-hidden="true"></div>
 
 <header class="placar">
@@ -25,10 +26,9 @@
 <section id="rival" class="rival" aria-label="Adversário"></section>
 
 <main class="base">
-  <section id="duel" class="duel" aria-label="Disputa"></section>
+  <p id="duel" class="duel"></p>
   <section class="vez">
     <p id="status" role="status"></p>
-    <div id="plays" class="plays"></div>
     <div id="controls" class="controls"></div>
   </section>
   <section id="hand" class="hand" aria-label="Sua mão"></section>
@@ -66,15 +66,17 @@
 
 <dialog id="dlg-rules" aria-labelledby="t-rules">
   <h2 id="t-rules">Como se joga</h2>
+  <p>O campo tem 5 zonas e 3 corredores. Cada lance é uma jogada inteira: a defesa arma a marcação e o ataque tenta passar por ela.</p>
   <ul>
-    <li><strong>O lance.</strong> Quem tem a bola escolhe a jogada e abre com uma ou mais cartas. O rival responde superando o total ou desiste. A vez alterna até alguém desistir.</li>
-    <li><strong>Passe</strong> avança 1 casa. <strong>Lançamento</strong> avança 2, mas a defesa começa com 2. <strong>Chute</strong> vale gol: da Grande área o goleiro começa com 1, do Ataque com 3.</li>
-    <li><strong>As cartas servem para os dois lados.</strong> Usam Ataque quando você tem a bola e Defesa quando não tem. O que você gasta agora faz falta depois.</li>
-    <li><strong>Avançou:</strong> compra 1 carta a mais. <strong>Roubou a bola:</strong> ganha 1 de Torcida e contra-ataque de +2 no lance seguinte.</li>
-    <li><strong>Falta:</strong> para um passe ou lançamento, mas o rival fica com a bola e +2. São 2 por time, e a segunda expulsa um jogador: você compra 1 carta a menos por lance.</li>
-    <li><strong>Segurar a bola:</strong> compra 2 cartas a mais e gasta 5 minutos. Não vale duas vezes seguidas.</li>
-    <li><strong>Mercado:</strong> abre entre os lances. A carta comprada vai para o topo do seu monte. Dribles jogados rendem Torcida, e sofrer gol rende 3.</li>
-    <li><strong>Tempo:</strong> cada lance dura 5 minutos e todos compram 2 cartas entre eles, até o limite de 7. A saída do segundo tempo troca de time. Se empatar, há 30 minutos de gol de ouro. Depois vence quem tiver mais Torcida.</li>
+    <li><strong>1. Marcar.</strong> Quem defende põe até 3 cartas viradas em casas ao lado da bola ou até 2 zonas à frente. Qualquer carta serve de blefe. A que for revelada é descartada, e as outras voltam para a mão.</li>
+    <li><strong>2. Mover.</strong> Quem ataca joga uma carta por vez. <strong>Toque:</strong> 1 casa para a frente ou para o lado. <strong>Drible:</strong> 1 casa para a frente. <strong>Lançamento:</strong> 2 casas para a frente, por cima da do meio.</li>
+    <li><strong>Quem barra o quê.</strong> Ao entrar numa casa marcada, a carta é revelada. <strong>Carrinho</strong> barra Toque, <strong>Marcação</strong> barra Drible e <strong>Impedimento</strong> barra Lançamento. Se não for a certa, a jogada segue.</li>
+    <li><strong>3. Parar ou arriscar.</strong> Parar garante o terreno. Se perder a bola, o rival ataca dali e você não compra cartas. Dois lances seguidos sem avançar de zona também entregam a bola.</li>
+    <li><strong>4. Chutar.</strong> Você escolhe um canto e o goleiro escolhe quais cobre, os dois em segredo. Com a carta <strong>Chute</strong>, na área, ele cobre 1; de longe, pelo meio, cobre 2. Na área, pelo meio, dá para chutar sem carta: ele cobre 2. Dos lados, o canto mais distante fica fora de alcance.</li>
+    <li><strong>Falta.</strong> Quando o ataque entra na zona antes da área, a defesa pode parar o lance com falta. O rival fica com a bola e compra 1 carta a mais. A segunda falta expulsa: você marca 1 casa a menos.</li>
+    <li><strong>Ler o rival.</strong> O descarte é aberto. O painel do adversário mostra o que ele ainda pode ter.</li>
+    <li><strong>Mercado.</strong> Abre entre os lances e vende movimentos e marcações novas. Dribles jogados e bolas roubadas rendem 1 de Torcida, e sofrer gol rende 3.</li>
+    <li><strong>Tempo.</strong> São 18 lances de 5 minutos. Entre eles, cada time compra 2 cartas, até 7 na mão. No empate, até 6 lances de gol de ouro; depois vence quem tiver mais Torcida.</li>
   </ul>
   <form method="dialog"><button class="primary">Fechar</button></form>
 </dialog>

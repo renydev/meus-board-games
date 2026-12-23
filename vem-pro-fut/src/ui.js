@@ -1,28 +1,30 @@
 /* Interface sobre a cena 3D. Você é sempre o jogador 0 (ataca para a direita).
    Toda ação passa por act(): o motor muda o estado, a cena encena a mudança e só então a vez segue. */
 (function () {
-  const { CARDS, FORMATIONS, PLAYS, SETUP, TEAMS, engine: E, ai, world: W, Match } = globalThis.VPF;
+  const { CARDS, FORMATIONS, MOVES, SETUP, TEAMS, engine: E, ai, world: W, Match } = globalThis.VPF;
   const $ = (id) => document.getElementById(id);
   const YOU = 0, AI = 1;
   const THINK_MS = 550, AUTO_MS = 1100;
 
   let s = null, teams = [], level = 'normal';
-  let selected = new Set(), play = null;
+  let picked = null;          // uid da carta escolhida na mão
+  let draft = new Map();      // marcação sendo montada: "zona,corredor" -> uid
   let shopped = false, startedAt = 0, endedAt = 0, timer = null;
   let busy = false, playing = Promise.resolve(), round = 0; // round: descarta animações de uma partida anterior
   let shown = [0, 0];                                      // gols já mostrados: o placar só muda quando a bola entra
   let market = false;                                      // gaveta do Mercado aberta pelo jogador
 
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const signed = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
-  const num = (n) => `${n}`.replace('-', '−');
   const colors = (t) => `--c1:${t.cor};--c2:${t.cor2}`;
   const yourTurn = () => E.toAct(s) === YOU;
-  const picked = () => s.players[YOU].hand.filter((c) => selected.has(c.uid)).map((c) => c.uid);
+  const card = (uid) => s.players[YOU].hand.find((c) => c.uid === uid);
+  const key = (c) => `${c.z},${c.l}`;
+  const cellOf = (k) => { const [z, l] = k.split(',').map(Number); return { z, l }; };
 
   /* Cena */
   const PLACES = ['sua área', 'sua defesa', 'meio-campo', 'ataque', 'área do rival'];
-  const UNTIL = ['a sua área', 'a sua defesa', 'o meio-campo', 'o seu ataque', 'a área do rival'];
+  const LANES = ['de cima', 'do meio', 'de baixo'], CORNERS = ['de cima', 'do meio', 'de baixo'];
+  const placeName = (c) => `${PLACES[c.z]}, corredor ${LANES[c.l]}`;
   let world = null, match = null;
   try {
     world = new W.World($('cena'));
@@ -34,9 +36,8 @@
   }
 
   const viewOf = () => ({
-    marker: s.marker, attacker: s.attacker, lance: s.lance,
+    ball: { ...s.ball }, attacker: s.attacker, lance: s.lance, marks: s.marks.filter((m) => !m.open).map(({ z, l }) => ({ z, l })),
     forms: s.players.map((p) => p.formation), off: s.players.map((p) => p.faltas >= SETUP.faltasMax),
-    center: s.marker === 2 && (s.lance === 1 || s.lance === SETUP.lances / 2 + 1 || s.last?.outcome === 'gol'),
   });
 
   // A câmera enquadra só o pedaço da tela que os painéis deixam livre
@@ -72,28 +73,20 @@
   }
 
   /* Cartas */
-  const EXTRA = { passe: 'no passe', lancamento: 'no lançamento', chute: 'no chute', goleiro: 'contra chute', falta: 'após sofrer falta' };
-  const cardText = (d) => [
-    d.texto,
-    ...Object.entries(d.extra || {}).map(([k, n]) => `+${n} ${EXTRA[k]}`),
-    d.tabela && `+${d.tabela} por outra carta sua no lance`,
-    d.compra && 'Compra 1 carta',
-  ].filter(Boolean).join('. ');
-
-  function cardFace(c) {
-    const d = CARDS[c.id];
-    const type = s.duel?.type ?? (yourTurn() ? play : null);
-    const role = s.attacker === YOU ? 'atk' : 'def';
-    const value = (r, label) => {
-      const active = type && r === role;
-      const count = (s.duel?.cards[YOU].length ?? 0) + selected.size + (selected.has(c.uid) ? 0 : 1);
-      return `<span class="valor ${r} ${type && !active ? 'inativo' : ''}"><b>${active ? E.cardPoints(s, YOU, c, type, count) : d[r]}</b>${label}</span>`;
-    };
-    return `<span class="nome">${d.nome}</span>
-      ${d.torcida ? `<span class="tag">+${d.torcida} Torcida</span>` : ''}${d.fadiga ? '<span class="tag fadiga">Queima após o uso</span>' : ''}
-      ${cardText(d) ? `<span class="texto">${cardText(d)}</span>` : ''}
-      ${d.acao ? '' : `<span class="valores">${value('atk', 'Ataque')}${value('def', 'Defesa')}</span>`}`;
+  // Desenho do movimento: a bola e as casas que ela alcança (o ataque vai para a direita)
+  function moveIcon(d) {
+    const rows = Math.max(1, ...d.casas.map((c) => Math.abs(c[1]))), h = rows > 1 ? 9 : 14, out = [];
+    for (let z = 0; z < 3; z++) for (let l = -rows; l <= rows; l++) {
+      const hit = d.casas.some((c) => c[0] === z && c[1] === l);
+      out.push(`<rect x="${z * 26}" y="${(l + rows) * (h + 2)}" width="24" height="${h}" rx="2" class="${hit ? 'vai' : ''}"/>`);
+    }
+    return `<svg class="mapa" viewBox="0 0 76 ${(rows * 2 + 1) * (h + 2)}" aria-hidden="true">${out.join('')}<circle cx="12" cy="${rows * (h + 2) + h / 2}" r="${h / 2.8}"/></svg>`;
   }
+  const cardFace = (c) => {
+    const d = CARDS[c.id];
+    return `<span class="nome">${d.nome}</span>${d.casas ? moveIcon(d) : ''}${d.para ? `<span class="barra">Barra<b>${d.para.length > 2 ? 'tudo' : d.para.map((k) => MOVES[k].nome).join('<br>')}</b></span>` : d.casas ? `<span class="oculto">${d.texto}</span>${d.nota ? `<span class="texto" aria-hidden="true">${d.nota}</span>` : ''}` : `<span class="texto">${d.texto}</span>`}
+      ${d.torcida ? `<span class="tag">+${d.torcida} Torcida</span>` : ''}`;
+  };
 
   const slots = new Map(); // uid -> botão: o mesmo elemento fica na tela para as transições funcionarem
   function renderHand() {
@@ -106,19 +99,22 @@
         el = document.createElement('button');
         el.type = 'button';
         el.dataset.uid = c.uid;
+        el.title = CARDS[c.id].texto;
         el.className = `carta t-${CARDS[c.id].tipo} chegou`;
         el.style.setProperty('--ordem', fresh++);
         el.addEventListener('animationend', () => el.classList.remove('chegou'));
         slots.set(c.uid, el);
       }
-      const flag = !burning && c.id === 'impedimento' && E.canOffside(s, YOU);
-      const action = !burning && (E.canUseAction(s, YOU, c) || flag);
-      const ok = !busy && (burning || action || (yourTurn() && E.playable(c)));
-      const label = burning ? '<span class="tag fadiga">Queimar</span>' : action ? '<span class="tag usar">Usar agora</span>' : '';
+      const placed = [...draft.values()].includes(c.uid);
+      const d = CARDS[c.id], act = E.canUseAction(s, YOU, c);
+      const ok = !busy && (yourTurn() || burning) && (burning || s.phase === 'mark' || act || (s.phase === 'attack' && !!(d.mov || d.chute)) ||
+        (s.phase === 'shot' && s.attacker !== YOU && !!d.goleiro && E.coverCount(s, true) > s.shot.covers));
+      const label = burning ? '<span class="tag fadiga">Queimar</span>' : placed ? '<span class="tag usar">Marcando</span>' : '';
+      el.classList.toggle('posta', placed);
       const html = cardFace(c) + label;
       if (el.lastHtml !== html) el.innerHTML = el.lastHtml = html;
       el.disabled = !ok;
-      if (ok && !burning && !action) el.setAttribute('aria-pressed', selected.has(c.uid));
+      if (ok && !burning) el.setAttribute('aria-pressed', picked === c.uid);
       else el.removeAttribute('aria-pressed');
       if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null);
     });
@@ -127,67 +123,81 @@
     $('piles').textContent = `${me.formation}: ${FORMATIONS[me.formation].texto} Monte: ${me.deck.length}. Descarte: ${me.discard.length + me.inPlay.length}. Queimadas: ${me.burned.length}.`;
   }
 
-  /* Disputa */
+  /* Lance */
   function outcomeText() {
     const l = s.last, mine = l.by === YOU;
     return {
       gol: mine ? 'Gol seu!' : 'Gol do rival.',
-      avanco: mine ? 'Você avançou e compra 1 carta a mais.' : 'O rival avançou.',
-      desarme: l.type === 'chute' ? (mine ? 'O rival defendeu o chute.' : 'Você defendeu! Contra-ataque.') : mine ? 'O rival roubou a bola.' : 'Você roubou a bola! Contra-ataque.',
-      impedimento: mine ? 'Impedimento: bola do rival.' : 'Impedimento! A bola é sua.',
-      falta: mine ? 'Falta do rival. Você segue com a bola e +2.' : 'Você parou a jogada com falta. O rival tem +2.',
-      segurou: mine ? 'Você segurou a bola.' : 'O rival segurou a bola.',
-      afastou: mine ? 'Você entregou a bola.' : 'O rival entregou a bola.',
+      parou: mine ? 'Você parou e segurou o terreno.' : 'O rival parou com a bola.',
+      desarme: mine ? 'O rival roubou a bola. Você não compra cartas agora.' : 'Você roubou a bola!',
+      defesa: mine ? 'O goleiro defendeu. Você não compra cartas agora.' : 'Seu goleiro defendeu! A bola é sua.',
+      enrolou: mine ? 'Dois lances sem avançar: a bola é do rival.' : 'O rival enrolou e a bola é sua.',
+      falta: mine ? 'Falta do rival. Você segue com a bola e compra 1 a mais.' : 'Você parou a jogada com falta.',
     }[l.outcome];
   }
-
   function renderDuel() {
-    const v = s.duel ?? (s.phase === 'open' ? null : s.last);
-    // As cartas estão na mesa 3D; aqui ficam em texto para leitor de tela (e para quem está sem 3D)
-    const side = (p) => (!v?.totals ? '' :
-      `<ul class="lidas">${v.cards[p].map((c, i) => `<li>${CARDS[c.id].nome}: ${v.values[p][i]}</li>`).join('')}</ul>` +
-      v.bonuses[p].map((b) => `<span class="bonus">${signed(b.n)} ${b.label}</span>`).join(''));
-    let mid, share = 50;
-    if (v?.totals) {
-      const [a, b] = v.totals.map((n) => Math.max(0, n));
-      share = a + b ? Math.min(94, Math.max(6, (100 * a) / (a + b))) : 50;
-      const name = PLAYS[v.type].nome;
-      mid = `<div class="conta"><b class="${v.totals[0] > v.totals[1] ? 'frente' : ''}">${num(v.totals[0])}</b> × <b class="${v.totals[1] > v.totals[0] ? 'frente' : ''}">${num(v.totals[1])}</b></div><p>${s.duel ? `${name} ${s.attacker === YOU ? 'seu' : 'do rival'}` : `<strong>${outcomeText()}</strong>`}</p>`;
-    } else if (s.phase === 'between' || s.phase === 'over') mid = `<p><strong>${outcomeText()}</strong></p>`;
-    else mid = `<p class="dado">Bola com ${s.attacker === YOU ? 'você' : s.players[AI].name}: ${PLACES[s.marker]}${s.boost ? `, com ${s.boost === 'contra' ? 'contra-ataque' : 'vantagem da falta'}` : ''}</p>`;
-    $('duel').innerHTML = `<div class="lado-duelo">${side(YOU)}</div><div class="resultado">${mid}</div><div class="lado-duelo deles">${side(AI)}</div>`;
-    // A barra é persistente para a transição de largura funcionar
-    bar.className = `cabo ${v?.totals ? '' : 'parado'}`;
-    bar.firstChild.style.width = `${share}%`;
-    $('duel').append(bar);
+    $('duel').innerHTML = s.phase === 'between' || s.phase === 'over' ? `<strong>${outcomeText()}</strong>`
+      : `Bola com ${s.attacker === YOU ? 'você' : s.players[AI].name}: ${PLACES[s.ball.z]}`;
   }
-  const bar = document.createElement('div');
-  bar.setAttribute('aria-hidden', 'true');
-  bar.append(document.createElement('i'));
+
+  /* Casas do campo: botões por cima da cena, na posição de cada casa (sem 3D viram uma grade) */
+  const cells = [];
+  for (let l = 0; l < 3; l++) for (let z = 0; z < 5; z++) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.dataset.cell = el.dataset.key = `${z},${l}`;
+    cells.push({ z, l, el });
+    $('campo').append(el);
+  }
+  function placeCells() {
+    if (!match) return;
+    for (const c of cells) {
+      if (c.el.hidden) continue;
+      const a = world.project(Match.cellAt({ z: c.z - 0.46, l: c.l + 0.42 })), b = world.project(Match.cellAt({ z: c.z + 0.46, l: c.l + 0.42 })), top = world.project(Match.cellAt({ z: c.z, l: c.l - 0.42 }));
+      c.el.style.cssText = `left:${(a.x + b.x) / 2}px;top:${(a.y + top.y) / 2}px;width:${b.x - a.x}px;height:${a.y - top.y}px`;
+    }
+  }
+  if (world) world.updaters.push(placeCells);
+
+  const moving = () => (picked !== null ? card(picked)?.id : s.chain?.id); // carta que moveria a bola agora
+  function cellState(c) {
+    const own = s.attacker !== YOU, k = key(c), m = s.marks.find((x) => !x.open && E.same(x, c));
+    const ball = E.same(s.ball, c);
+    if (busy || !['mark', 'attack', 'react'].includes(s.phase)) return { ball };
+    if (s.phase === 'mark' && own) {
+      if (!E.markable(s).some((x) => E.same(x, c))) return { ball };
+      const put = draft.get(k), full = draft.size >= E.maxMarks(s, YOU);
+      if (full && !put && picked !== null) return { ball }; // cheia: só dá para trocar
+      return { ball, on: true, cls: put ? `posta ${full && picked !== null ? 'alvo' : ''}` : picked !== null ? 'alvo' : 'livre', text: put ? CARDS[card(put).id].nome : '+', say: put ? `marcada com ${CARDS[card(put).id].nome}. Tirar` : 'Marcar' };
+    }
+    const seen = m && (own || s.seen.includes(m.uid)) ? CARDS[m.id].nome : m ? '?' : '';
+    const st = { ball, cls: m ? 'marcada' : '', text: seen, say: m ? (seen === '?' ? 'marcada' : `marcada com ${seen}`) : '' };
+    if (s.phase !== 'attack' || own) return st;
+    const spy = picked !== null && CARDS[card(picked)?.id]?.acao === 'espiar';
+    const hit = spy ? E.peekable(s).some((x) => E.same(x, c)) : moving() && E.targets(s, moving()).some((x) => E.same(x, c));
+    return hit ? { ...st, on: true, cls: `${st.cls} alvo`, say: `${spy ? 'Espiar' : 'Mover para cá'}${st.say ? `, casa ${st.say}` : ''}` } : st;
+  }
+  function renderField() {
+    for (const c of cells) {
+      const st = cellState(c), el = c.el;
+      el.hidden = !!match && !st.on && !st.text;
+      el.disabled = !st.on;
+      el.className = `casa ${st.cls || ''} ${st.ball ? 'bola' : ''}`;
+      el.textContent = st.text || '';
+      el.setAttribute('aria-label', `${placeName(c)}${st.ball ? ', com a bola' : ''}${st.say ? `: ${st.say}` : ''}`);
+    }
+    placeCells();
+  }
 
   /* Decisão */
-  const button = (what, text, { main, off } = {}) =>
-    `<button type="button" class="${main ? 'primary' : 'quiet'}" data-key="${main ? 'main' : what}" data-do="${what}" ${off ? 'disabled' : ''}>${text}</button>`;
-
-  function renderPlays() {
-    const show = !busy && s.phase === 'open' && yourTurn() && s.pendingBurn === null;
-    if (!show) return ($('plays').innerHTML = '');
-    const z = s.marker;
-    const item = (type, note) => {
-      const ok = E.playLegal(s, type);
-      return `<button type="button" class="jogada" data-key="j${type}" data-play="${type}" aria-pressed="${play === type}" ${ok ? '' : 'disabled'}><b>${PLAYS[type].nome}</b><span>${ok ? note() : type === 'chute' ? 'Só do Ataque em diante' : 'Sem espaço'}</span></button>`;
-    };
-    const base = (type) => E.bonuses(s, AI, type).reduce((t, b) => t + b.n, 0);
-    $('plays').innerHTML =
-      item('passe', () => `Até ${UNTIL[z + 1]}. Defesa: ${num(base('passe'))}`) +
-      item('lancamento', () => `Até ${UNTIL[z + 2]}. Defesa: ${num(base('lancamento'))}`) +
-      item('chute', () => `Vale gol. Goleiro: ${num(base('chute'))}`);
-  }
+  const button = (what, text, { main, off, data = '' } = {}) =>
+    `<button type="button" class="${main ? 'primary' : 'quiet'}" data-key="${what}${data}" data-do="${what}" ${data} ${off ? 'disabled' : ''}>${text}</button>`;
+  const odds = (i) => `goleiro cobre ${i.covers} de ${i.corners.length} cantos`;
 
   function renderTurn() {
     let status = '', controls = '';
-    const me = s.players[YOU], rival = s.players[AI];
-    const uids = picked();
+    const me = s.players[YOU], rival = s.players[AI], c = picked !== null ? card(picked) : null, d = c && CARDS[c.id];
+    const useIt = c && E.canUseAction(s, YOU, c) && d.acao !== 'espiar' ? button('use', `Usar ${d.nome}`) : '';
     if (busy) {
       status = s.log[s.log.length - 1].text;
       controls = button('skip', 'Pular animação');
@@ -195,27 +205,41 @@
       status = 'Partida encerrada.';
       controls = button('end', 'Ver resultado', { main: true });
     } else if (s.phase === 'between') {
-      status = canBuy() ? 'O Mercado está aberto: a carta comprada vem para a sua mão na próxima compra.' : 'Preparando o próximo lance…';
+      status = canBuy() ? 'O Mercado está aberto: a carta comprada vai para o topo do seu monte.' : 'Preparando o próximo lance…';
       controls = button('next', 'Próximo lance', { main: true });
-    } else if (!yourTurn()) {
-      status = s.phase === 'open' ? `${rival.name} prepara a jogada…` : `${rival.name} decide se cobre…`;
     } else if (s.pendingBurn === YOU) {
       status = 'Escolha a carta que vai ser queimada.';
-    } else if (s.phase === 'open') {
-      const pre = uids.length ? E.preview(s, YOU, uids, play) : null;
-      status = pre && !pre.ok ? `Sua jogada soma ${pre.mine}. Precisa passar de ${pre.rival}.` : 'Escolha a jogada e as cartas para abrir. Guarde força para cobrir a resposta.';
-      controls = (E.canHold(s, YOU) ? button('hold', `Segurar a bola (+${SETUP.compraSegurar + (FORMATIONS[me.formation].segurar || 0)} cartas)`) : button('clear', 'Entregar a bola')) +
-        button('open', pre ? `${PLAYS[play].nome} com ${pre.mine}` : 'Escolha as cartas', { main: true, off: !pre?.ok });
+    } else if (!yourTurn()) {
+      status = { mark: `${rival.name} arma a marcação…`, attack: `${rival.name} pensa no próximo movimento…`, react: `${rival.name} decide se faz falta…`, shot: s.attacker === YOU ? 'O goleiro se prepara…' : `${rival.name} escolhe o canto…` }[s.phase];
+    } else if (s.phase === 'mark') {
+      const max = E.maxMarks(s, YOU);
+      status = c ? `${d.nome}: ${d.para ? d.texto.toLowerCase().replace('.', '') : 'não barra ninguém, serve de blefe'}. ${draft.size >= max ? 'Marcação cheia: clique numa casa marcada para trocar.' : 'Clique na casa que ela vai marcar.'}`
+        : draft.size >= max ? 'Marcação pronta. O rival só vê as casas, não as cartas.' : `Defenda: escolha uma carta e a casa que ela marca. Até ${max} casas; o rival não vê qual carta é.`;
+      controls = useIt + button('mark', draft.size ? `Fechar marcação (${draft.size} de ${max})` : 'Não marcar', { main: draft.size > 0 });
+    } else if (s.phase === 'react') {
+      status = `O rival chegou perto da sua área com ${plural(rival.hand.length, 'carta', 'cartas')} na mão. Fazer falta para a jogada, mas ele fica com a bola.`;
+      controls = button('foul', me.faltas ? 'Fazer falta (expulsão)' : 'Fazer falta (amarelo)') + button('letgo', 'Deixar seguir', { main: true });
+    } else if (s.phase === 'shot') {
+      if (s.attacker === YOU) {
+        status = `Escolha o canto. O ${odds(s.shot)}.`;
+        controls = s.shot.corners.map((k) => button('aim', `Canto ${CORNERS[k]}`, { main: true, data: `data-corner="${k}"` })).join('');
+      } else {
+        const n = E.coverCount(s, !!d?.goleiro), leave = n > 1;
+        status = leave ? `Seu goleiro cobre ${n} cantos. Qual fica aberto?` : `Chute do rival! Qual canto seu goleiro cobre?${me.hand.some((x) => CARDS[x.id].goleiro) && s.shot.corners.length > 2 ? ' A Muralha cobre mais um.' : ''}`;
+        controls = s.shot.corners.map((k) => button('keep', `${leave ? 'Abrir' : 'Cobrir'} ${CORNERS[k].replace('do ', 'o ').replace('de ', 'o de ')}`, { main: true, data: `data-corner="${k}"` })).join('');
+      }
     } else {
-      const defending = s.attacker !== YOU;
-      const pre = E.preview(s, YOU, uids);
-      const all = E.preview(s, YOU, me.hand.filter(E.playable).map((c) => c.uid));
-      const target = UNTIL[s.marker + (defending ? -1 : 1) * (PLAYS[s.duel.type].casas || 0)];
-      const risk = PLAYS[s.duel.type].gol ? (defending ? 'é gol do rival' : 'o goleiro fica com a bola') : defending ? `o rival avança até ${target}` : 'você perde a bola e toma contra-ataque';
-      status = all.ok ? `Você precisa de mais que ${num(pre.rival)} para cobrir. Se não cobrir, ${risk}.` : `Suas cartas não superam ${num(pre.rival)}. Sem cobrir, ${risk}.`;
-      controls = button('giveup', defending ? 'Deixar passar' : 'Desistir') +
-        (E.canFoul(s, YOU) ? button('foul', me.faltas ? 'Fazer falta (expulsão)' : 'Fazer falta (amarelo)') : '') +
-        button('cover', uids.length ? `Cobrir com ${pre.mine}` : 'Cobrir', { main: true, off: !pre.ok });
+      const strong = d?.chute ? E.shotInfo(s, c.id) : null, weak = E.shotInfo(s, null);
+      const stall = E.wouldStall(s);
+      if (d?.chute) status = strong ? `Chutar com ${d.nome}: o ${odds(strong)}.` : 'Daqui não dá para chutar: leve a bola à área ou, de longe, ao corredor do meio.';
+      else if (d?.acao === 'espiar') status = 'Clique na casa marcada que você quer espiar.';
+      else if (d?.acao) status = d.texto;
+      else if (moving()) {
+        const name = CARDS[moving()], can = E.targets(s, moving()).length;
+        status = !can ? `${name.nome} não tem para onde ir daqui.` : `${c ? name.nome : `${name.nome}: repita o movimento de graça`}. Clique no destino. Quem barra: ${MOVES[name.mov].de}.`;
+      } else status = stall ? 'Se não avançar de zona neste lance, você perde a bola.' : s.path.length ? 'Continue a jogada ou pare aqui para garantir o terreno.' : 'Escolha uma carta para mover a bola. As casas com “?” estão marcadas.';
+      controls = useIt + button('stop', stall ? 'Parar (perde a bola)' : s.path.length ? 'Parar aqui' : 'Segurar a bola') +
+        (strong ? button('shoot', 'Chutar', { main: true }) : weak ? button('weak', `Chutar sem carta (cobre ${weak.covers} de ${weak.corners.length})`) : '');
     }
     if ($('status').textContent !== status) $('status').textContent = status;
     $('controls').innerHTML = controls;
@@ -239,7 +263,7 @@
     const info = (o) => {
       if (o.id === 'contusao') return `Carta inútil no topo do monte do rival. Restam ${o.qtd}.`;
       const d = CARDS[o.id];
-      return [`Ataque ${d.atk}, Defesa ${d.def}`, d.torcida && `+${d.torcida} Torcida`, cardText(d), d.fadiga && 'Queima após o uso'].filter(Boolean).join('. ');
+      return `${d.texto}${d.torcida ? ` +${d.torcida} de Torcida.` : ''}`;
     };
     const row = (o) => `<button type="button" class="oferta t-${CARDS[o.id].tipo}" data-key="m${o.key}" data-buy="${o.key}" ${off(o)}>
       <span class="nome">${CARDS[o.id].nome}</span><span class="info">${info(o)}</span><span class="custo" aria-label="custa ${o.custo} de Torcida">${o.custo}</span></button>`;
@@ -258,22 +282,27 @@
     world?.setPanel(`${me.name} ${shown[0]} × ${shown[1]} ${opp.name}`, `${E.minute(s)}' ${half}`);
   }
 
+  // O descarte é aberto: dá para saber o que o rival ainda pode ter
+  function mayHave() {
+    const attacking = s.attacker === AI;
+    const list = Object.entries(E.unseen(s, AI)).filter(([id]) => (attacking ? CARDS[id].mov || CARDS[id].chute : CARDS[id].para));
+    return `Ainda pode ${attacking ? 'atacar' : 'marcar'} com: ${list.map(([id, n]) => `${CARDS[id].nome}${n > 1 ? ` ×${n}` : ''}`).join(', ') || 'nada'}.`;
+  }
   function render() {
     const focus = document.activeElement?.dataset?.key;
     const opp = s.players[AI];
     renderScore();
     $('rival').innerHTML = `<strong>${opp.name}</strong><span class="leque" role="img" aria-label="${plural(opp.hand.length, 'carta', 'cartas')} na mão">${'<i class="verso"></i>'.repeat(opp.hand.length)}</span>
-      <span class="dado">${opp.torcida} de Torcida. ${opp.formation}: ${FORMATIONS[opp.formation].texto}</span>`;
-    $('cena').setAttribute('aria-label', `Bola: ${PLACES[s.marker]}. Posse do ${s.players[s.attacker].name}.`);
-    renderPlays(); renderTurn(); renderHand(); renderMarket();
+      <span class="pode">${mayHave()}</span><span class="dado">${opp.torcida} de Torcida. ${opp.formation}: ${FORMATIONS[opp.formation].texto}</span>`;
+    $('cena').setAttribute('aria-label', `Bola: ${placeName(s.ball)}. Posse do ${s.players[s.attacker].name}.`);
+    renderField(); renderTurn(); renderHand(); renderMarket();
     $('log').innerHTML = [...s.log].reverse().map((l) => `<li><span>${l.minuto}'</span>${l.text}</li>`).join('');
     if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]:not(:disabled)`)?.focus({ preventScroll: true });
   }
 
   /* Encenação: compara o antes e o depois e chama a coreografia certa */
   const snap = () => ({
-    phase: s.phase, attacker: s.attacker, lance: s.lance, last: s.last, type: s.duel?.type,
-    uids: new Set(s.duel?.cards.flat().map((c) => c.uid)), burned: s.players.map((p) => p.burned.length),
+    phase: s.phase, attacker: s.attacker, lance: s.lance, moves: s.path.length, burned: s.players.map((p) => p.burned.length),
     decks: s.players.map((p) => new Set(p.deck.map((c) => c.uid))), forms: s.players.map((p) => p.formation).join(), inPlay: s.players.map((p) => p.inPlay.length),
   });
 
@@ -287,6 +316,8 @@
     clearTimeout(timer);
     const mine = round;
     busy = true;
+    picked = null;
+    draft.clear();
     render();
     playing = animate(pre, origins).catch((err) => console.error(err));
     await playing;
@@ -298,54 +329,56 @@
 
   async function animate(pre, origins) {
     if (!match) { shown = s.players.map((p) => p.goals); return renderDuel(); }
-    const jobs = [];
-    // Substituição e Carta de Gol
-    s.players.forEach((pl, p) => { if (s.phase !== 'between' && pl.inPlay.length > pre.inPlay[p]) float(CARDS[pl.inPlay[pl.inPlay.length - 1].id].nome, match.pileAt[p]); });
-
-    if (s.phase === 'duel') {
-      const d = s.duel;
-      for (const p of [0, 1]) {
-        const fresh = d.cards[p].filter((c) => !pre.uids.has(c.uid));
-        if (!fresh.length) continue;
-        match.aim(d.type);
-        world.go('disputa', 0.7);
-        await match.lay(p, d.cards[p].map((c, i) => ({ ...c, value: d.values[p][i] })), p === s.attacker ? 'atk' : 'def', origins);
-        renderDuel();
-        const fans = fresh.reduce((t, c) => t + (CARDS[c.id].torcida || 0), 0);
-        if (fans) {
-          float(`+${fans} de Torcida`, match.slot(p, 0, 1).p, 'torce');
-          world.excite[p] = Math.max(world.excite[p], 0.35);
-        }
-        await match.feint(p);
-      }
+    const jobs = [], ended = s.phase === 'between' && pre.phase !== 'between', l = ended ? s.last : null;
+    // Cartas do ataque e ações vão para a mesa conforme são jogadas
+    if (!ended) for (const p of [0, 1]) {
+      const pl = s.players[p];
+      if (pl.inPlay.length <= pre.inPlay[p]) continue;
+      const id = pl.inPlay[pl.inPlay.length - 1].id;
+      if (CARDS[id].acao) float(CARDS[id].nome, match.pileAt[p]);
+      await match.lay(p, pl.inPlay, origins);
+    }
+    if (s.phase === 'attack' && pre.phase === 'mark') {
+      jobs.push(match.place(viewOf(), 0.7));
+      await match.setMarks(1 - s.attacker, s.marks, origins);
     }
 
-    if (s.phase === 'between' && pre.phase !== 'between') {
-      const l = s.last, next = viewOf(), who = s.players[l.by].name;
-      if (l.totals) await W.wait(0.25);
+    // Um movimento da bola
+    const path = ended ? l.path : s.path, step = path.length > pre.moves ? path[path.length - 1] : null;
+    const after = viewOf();
+    if (step) {
+      if (ended) await match.lay(l.by, l.played[l.by], origins); // no motor, a carta já foi para o descarte
+      const mid = { ...match.view, ball: step.to, marks: match.view.marks.filter((m) => !E.same(m, step.to)) };
+      const d = step.mark && CARDS[step.mark].nome;
+      if (!step.stopped) renderDuel();
+      await match.move(step, mid, after, {
+        livre: (at) => float(CARDS[step.id].nome, at),
+        passou: (at) => { float(CARDS[step.mark].para ? `Passou por ${d}!` : `Era blefe: ${d}`, at, 'torce'); },
+        parou: (at) => float(`Roubou! ${d} barra ${CARDS[step.id].nome}`, at, 'defesa'),
+      });
+      if (CARDS[step.id].torcida && step.from && pre.moves < path.length) world.excite[ended ? l.by : s.attacker] = 0.4;
+    }
+
+    if (ended) {
+      const who = s.players[l.by].name, shot = l.shot;
       renderDuel();
-      const burned = new Set(s.players.flatMap((p, i) => p.burned.slice(pre.burned[i]).map((c) => c.uid)));
-      jobs.push(match.sweep(burned));
-      const say = {
-        gol: () => { shown = s.players.map((p) => p.goals); renderScore(); $('score').classList.add('pulo'); banner('Gol!', `${who} marca: ${shown[0]} × ${shown[1]}`, l.by === YOU ? 'meu' : 'deles'); },
-        avanco: (at) => float(l.type === 'lancamento' ? 'Lançamento certo!' : 'Passou!', at),
-        desarme: (at) => float(l.type === 'chute' ? 'Defendeu!' : 'Roubou!', at, 'defesa'),
-        falta: (at) => float(s.players[1 - l.by].faltas >= SETUP.faltasMax ? 'Segundo amarelo: expulso!' : 'Falta! Amarelo', at),
-        impedimento: () => banner('Impedimento', `Bola do ${s.players[s.attacker].name}`),
-        segurou: (at) => float(`Segurou: +${l.extra} cartas`, at),
-        afastou: (at) => float('Afastou', at),
-      }[l.outcome];
-      document.body.classList.toggle('no-gol', l.type === 'chute');
-      if (l.outcome === 'gol') await match.shoot(true, next, say);
-      else if (l.outcome === 'desarme' && l.type === 'chute') await match.shoot(false, next, say);
-      else if (l.outcome === 'desarme') await match.steal(next, say);
-      else if (l.outcome === 'avanco') await match.pass(l.type, next, say);
-      else if (l.outcome === 'falta') await match.foul(s.players[1 - l.by].faltas >= SETUP.faltasMax, next, say);
-      else if (l.outcome === 'impedimento') await match.offside(next, say);
-      else if (l.outcome === 'segurou') await match.hold(next, say);
-      else await match.clear(next, say);
-      $('score').classList.remove('pulo');
-      document.body.classList.remove('no-gol');
+      jobs.push(match.clearMarks(), match.sweep(new Set(s.players.flatMap((p, i) => p.burned.slice(pre.burned[i]).map((c) => c.uid)))));
+      if (shot) {
+        document.body.classList.add('no-gol');
+        await match.shoot(l.outcome === 'gol', shot.corner, shot.covered, after, (at) => {
+          if (l.outcome !== 'gol') return float('Defendeu!', at, 'defesa');
+          shown = s.players.map((p) => p.goals);
+          renderScore();
+          $('score').classList.add('pulo');
+          banner('Gol!', `${who} marca no canto ${CORNERS[shot.corner]}: ${shown[0]} × ${shown[1]}`, l.by === YOU ? 'meu' : 'deles');
+        });
+        $('score').classList.remove('pulo');
+        document.body.classList.remove('no-gol');
+      } else if (l.outcome === 'falta') {
+        const red = s.players[1 - l.by].faltas >= SETUP.faltasMax;
+        await match.foul(red, after, (at) => float(red ? 'Segundo amarelo: expulso!' : 'Falta! Amarelo', at));
+      } else if (l.outcome === 'parou') await match.hold(after, (at) => float('Segurou o terreno', at));
+      else if (l.outcome === 'enrolou') await match.clear(after, (at) => float('Enrolou demais', at));
     } else if (s.phase === 'between') {
       // Compras: a carta nova voa para o topo do monte
       for (const p of [0, 1]) for (const c of s.players[p].deck) if (!pre.decks[p].has(c.uid)) {
@@ -355,7 +388,7 @@
       if (s.players.map((p) => p.formation).join() !== pre.forms) jobs.push(match.place(viewOf(), 0.8));
     }
 
-    if (s.lance !== pre.lance) {
+    if (s.lance !== pre.lance && s.phase !== 'over') {
       renderDuel();
       if (s.lance === SETUP.lances / 2 + 1) banner('Segundo tempo', `Saída do ${s.players[s.attacker].name}`);
       if (s.lance === SETUP.lances + 1) banner('Gol de ouro', 'Quem marcar vence');
@@ -367,18 +400,14 @@
   /* Fluxo: depois de cada animação a vez segue por aqui */
   function refresh() {
     clearTimeout(timer);
-    for (const uid of selected) if (!s.players[YOU].hand.some((c) => c.uid === uid)) selected.delete(uid);
-    if (s.phase === 'open' && yourTurn() && (!play || !E.playLegal(s, play))) play = E.playLegal(s, 'passe') ? 'passe' : 'chute';
     if (s.phase === 'between' && !shopped) {
       shopped = true;
-      selected.clear();
-      play = null;
       return act(() => ai.shop(s, AI, level));
     }
     render();
     renderDuel();
-    match?.aim(s.duel?.type ?? (s.phase === 'open' && yourTurn() ? play : null));
-    if (match && world.view !== 'mesa' && s.phase !== 'duel') world.go(s.phase === 'over' ? 'festa' : 'mesa', 0.9);
+    match?.aim();
+    if (match && world.view !== 'mesa') world.go(s.phase === 'over' ? 'festa' : 'mesa', 0.9);
     if (s.phase === 'over') return;
     if (E.toAct(s) === AI) timer = setTimeout(() => act(() => ai.step(s, AI, level)), THINK_MS / W.clock.speed);
     else if (s.phase === 'between' && !canBuy()) timer = setTimeout(advance, AUTO_MS / W.clock.speed);
@@ -403,10 +432,10 @@
     const sec = Math.round((endedAt - startedAt) / 1000);
     return [
       ['Decidido por', { gols: s.lance > SETUP.lances ? 'Gol de ouro' : 'Gols', torcida: `Torcida (${a.torcida} × ${b.torcida})`, moeda: 'Moeda' }[s.tiebreak]],
-      ['Disputas', `${t.disputas}, com ${t.respostas} coberturas`],
-      ['Chutes', t.chutes],
-      ['Roubadas de bola', t.viradas],
-      ['Faltas e impedimentos', `${t.faltas} e ${t.impedimentos}`],
+      ['Movimentos', `${t.movimentos}, com ${t.dribladas} marcações vencidas`],
+      ['Bolas roubadas na marcação', t.roubadas],
+      ['Chutes', `${t.chutes}, com ${t.defesas} defesas`],
+      ['Faltas', t.faltas],
       ['Compras', `${a.bought} suas, ${b.bought} do rival`],
       ['Formações no fim', `${a.formation} × ${b.formation}`],
       ['Duração', `${Math.floor(sec / 60)} min ${sec % 60} s`],
@@ -432,7 +461,7 @@
     teams = [chosen(), rivalOf(chosen())];
     if (!match) return;
     match.setTeams(teams);
-    match.place({ marker: 2, attacker: 0, lance: 1, forms: [new FormData($('form-setup')).get('formacao'), '4-4-2'], off: [false, false] }, 0);
+    match.place({ ball: { z: 2, l: 1 }, attacker: 0, lance: 1, marks: [], forms: [new FormData($('form-setup')).get('formacao'), '4-4-2'], off: [false, false] }, 0);
     world.setPanel('Vem pro Fut', `${teams[0].nome} × ${teams[1].nome}`);
   }
   let kept = null; // times da partida em andamento, para poder voltar a ela
@@ -448,7 +477,7 @@
     $('btn-back').hidden = !kept;
     document.body.classList.remove('em-jogo');
     $('dlg-setup').showModal();
-    if (match) { match.aim(null); await match.sweep(); world.go('abertura', 1.1); }
+    if (match) { match.aim(); await Promise.all([match.sweep(), match.clearMarks()]); world.go('abertura', 1.1); }
     showTeams();
     fit();
   }
@@ -463,8 +492,8 @@
       match.setTeams(teams);
       match.place(viewOf(), 0);
       world.go('mesa', 1);
-      const d = s.duel;
-      if (d) for (const p of [0, 1]) match.lay(p, d.cards[p].map((c, i) => ({ ...c, value: d.values[p][i] })), p === s.attacker ? 'atk' : 'def');
+      match.setMarks(1 - s.attacker, s.marks.filter((m) => !m.open));
+      for (const p of [0, 1]) match.lay(p, s.players[p].inPlay);
     }
     refresh();
   }
@@ -474,8 +503,8 @@
     round++;
     level = data.get('nivel');
     s = E.createGame({ names: teams.map((t) => t.nome), formations: [data.get('formacao'), pick(Object.keys(FORMATIONS))] });
-    selected.clear();
-    play = null;
+    picked = null;
+    draft.clear();
     shopped = market = busy = false;
     shown = [0, 0];
     startedAt = Date.now();
@@ -493,32 +522,60 @@
     const el = e.target.closest('[data-uid]');
     if (!el || el.disabled || busy) return;
     const uid = Number(el.dataset.uid);
-    const card = s.players[YOU].hand.find((c) => c.uid === uid);
     if (s.pendingBurn === YOU) return act(() => E.burnCard(s, YOU, uid));
-    if (E.canUseAction(s, YOU, card)) return act(() => E.useAction(s, YOU, uid));
-    if (card.id === 'impedimento' && E.canOffside(s, YOU)) return act(() => E.offside(s, YOU, uid));
-    if (!selected.delete(uid)) selected.add(uid);
-    refresh();
+    const put = [...draft].find(([, u]) => u === uid);
+    if (put) draft.delete(put[0]);
+    picked = picked === uid ? null : uid;
+    render();
+    showAim();
   });
-  $('plays').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-play]');
-    if (!el || el.disabled) return;
-    play = el.dataset.play;
-    refresh();
-  });
+  // Seta até o destino quando só há um; com vários, aparece ao passar por eles
+  function showAim(cell) {
+    if (!match || busy || s.phase !== 'attack' || !yourTurn()) return;
+    const id = moving(), list = id ? E.targets(s, id) : [], to = cell && list.some((c) => E.same(c, cell)) ? cell : list.length === 1 ? list[0] : null;
+    match.aim(to ? { cell: to, mov: CARDS[id].mov } : {});
+  }
   // De onde cada carta escolhida sai voando
-  const origins = () => Object.fromEntries(picked().map((uid) => {
+  const originOf = (uids) => Object.fromEntries(uids.filter((u) => slots.has(u)).map((uid) => {
     const r = slots.get(uid).getBoundingClientRect();
     return [uid, { x: r.left + r.width / 2, y: r.top + r.height / 2 }];
   }));
+  $('campo').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-cell]');
+    if (!el || el.disabled || busy) return;
+    const cell = cellOf(el.dataset.cell), k = el.dataset.cell, uid = picked;
+    if (s.phase === 'mark') {
+      if (uid === null) {
+        if (draft.has(k)) picked = draft.get(k), draft.delete(k);
+        else notice('flutua', 'Escolha uma carta primeiro', `left:${innerWidth / 2}px;top:${el.getBoundingClientRect().top}px`);
+      } else if (draft.has(k) || draft.size < E.maxMarks(s, YOU)) { draft.set(k, uid); picked = null; }
+      else notice('flutua', `São até ${E.maxMarks(s, YOU)} casas`, `left:${innerWidth / 2}px;top:${el.getBoundingClientRect().top}px`);
+      return render();
+    }
+    const from = uid === null ? {} : originOf([uid]);
+    if (uid !== null && CARDS[card(uid).id].acao === 'espiar') return act(() => E.useAction(s, YOU, uid, cell), from);
+    act(() => E.move(s, YOU, uid, cell), from);
+  });
+  for (const ev of ['pointerover', 'focusin']) $('campo').addEventListener(ev, (e) => { const el = e.target.closest('[data-cell]'); if (el) showAim(cellOf(el.dataset.cell)); });
+  for (const ev of ['pointerover', 'focusin']) $('controls').addEventListener(ev, (e) => {
+    const el = e.target.closest('[data-do="aim"]');
+    if (el && match && !busy) match.aim({ corner: Number(el.dataset.corner) });
+  });
   const DO = {
-    open: () => E.open(s, YOU, play, picked()),
-    cover: () => E.cover(s, YOU, picked()),
-    giveup: () => E.giveUp(s, YOU),
+    mark: () => E.mark(s, YOU, plan),
+    use: () => E.useAction(s, YOU, chosenUid),
+    stop: () => E.stop(s, YOU),
     foul: () => E.foul(s, YOU),
-    hold: () => E.hold(s, YOU),
-    clear: () => E.clearBall(s, YOU),
+    letgo: () => E.letGo(s, YOU),
+    shoot: () => E.shoot(s, YOU, chosenUid),
+    weak: () => E.shoot(s, YOU, null),
+    aim: (k) => E.aim(s, YOU, k),
+    keep: (k) => {
+      const wall = chosenUid !== null && CARDS[card(chosenUid).id].goleiro ? chosenUid : null;
+      E.keep(s, YOU, E.coverCount(s, wall !== null) > 1 ? s.shot.corners.filter((c) => c !== k) : [k], wall);
+    },
   };
+  let plan = [], chosenUid = null; // o que estava escolhido quando o botão foi apertado
   $('controls').addEventListener('click', (e) => {
     const el = e.target.closest('[data-do]');
     if (!el || el.disabled) return;
@@ -527,8 +584,9 @@
     if (what === 'next') return advance();
     if (what === 'skip') { W.clock.skipping = true; return W.flush(); }
     if (busy) return;
-    const from = origins();
-    act(() => { DO[what](); selected.clear(); }, from);
+    chosenUid = picked;
+    plan = [...draft].map(([k, uid]) => ({ uid, ...cellOf(k) }));
+    act(() => DO[what](Number(el.dataset.corner)), originOf([...plan.map((m) => m.uid), ...(picked === null ? [] : [picked])]));
   });
   $('market').addEventListener('click', (e) => {
     const el = e.target.closest('[data-buy]');

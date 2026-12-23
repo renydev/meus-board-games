@@ -1,14 +1,15 @@
 /* A partida em cena: jogadores de botão, bola, cartas na mesa e a coreografia de cada desfecho.
-   Recebe um retrato simples do estado (marker, attacker, forms, off, lance) e nunca muda as regras. */
+   Recebe um retrato simples do estado (ball, attacker, marks, forms, off, lance) e nunca muda as regras. */
 (function (root) {
-  const T = root.THREE;
-  const { CARDS, FORMATIONS, PLAYS, world: W } = root.VPF;
+  const T = root.THREE, VPF = root.VPF;
+  const { CARDS, FORMATIONS, world: W } = root.VPF;
   const { tween, wait, ease, part, drawn, shell, canvas, toon, ink, v3, FONT, calm } = W;
   const SKIN = ['#8d5a3a', '#c98d62', '#5f3b27', '#e3b089'], HAIR = ['#1a1412', '#2b1a10', '#0f0f12', '#6b431c'];
-  const STRIPE = { jogada: '#2b8a4b', drible: '#ffcb2e', jogador: '#b83a12', acao: '#1c5fa8', tecnica: '#1c5fa8', contusao: '#7c2d5e' };
+  const STRIPE = { jogada: '#2b8a4b', drible: '#ffcb2e', jogador: '#b83a12', chute: '#b83a12', defesa: '#1c5fa8', acao: '#5b6b7a', contusao: '#7c2d5e' };
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const dirOf = (p) => (p === 0 ? 1 : -1);
-  const BALL_Y = 0.15;
+  const BALL_Y = 0.15, LANE = 2.05, CORNER = 0.66;
+  const cellAt = (c, y = 0) => v3(-4.8 + 2.4 * c.z, y, (c.l - 1) * LANE);
 
   /* ---------- Jogador de botão ---------- */
   class Player {
@@ -115,8 +116,20 @@
   /* ---------- Cartas ---------- */
   const CW = 1.0, CH = 1.36;
   const faces = new Map();
-  function faceMat(id, value, role) {
-    const key = `${id}|${value}|${role}`;
+  // Desenho do movimento: bola, casas alcançadas e o sentido do ataque (dir)
+  function drawMove(g, d, x, y, w, h, dir) {
+    const rows = Math.max(1, ...d.casas.map((c) => Math.abs(c[1]))), cw = w / 3, ch = h / (rows * 2 + 1);
+    const at = (dz, dl) => [x + w / 2 + (dz - 1) * cw * dir, y + h / 2 + dl * ch];
+    for (let z = 0; z < 3; z++) for (let l = -rows; l <= rows; l++) {
+      const [cx, cy] = at(z, l), hit = d.casas.some((c) => c[0] === z && c[1] === l);
+      g.fillStyle = hit ? '#ffcb2e' : '#e3eaef';
+      g.fillRect(cx - cw / 2 + 4, cy - ch / 2 + 4, cw - 8, ch - 8);
+    }
+    const [bx, by] = at(0, 0);
+    g.fillStyle = '#14283c'; g.beginPath(); g.arc(bx, by, Math.min(cw, ch) * 0.28, 0, 7); g.fill();
+  }
+  function faceMat(id, dir = 1) {
+    const key = `${id}|${dir}`;
     if (faces.has(key)) return faces.get(key);
     const d = CARDS[id];
     const map = canvas(320, 435, (g, w, h) => {
@@ -127,10 +140,13 @@
       const words = d.nome.split(' ').reduce((l, x) => (l.length && l[l.length - 1].length + x.length < 11 ? (l[l.length - 1] += ` ${x}`) : l.push(x), l), []);
       do g.font = `700 ${size}px ${FONT}`; while (Math.max(...words.map((x) => g.measureText(x).width)) > w - 40 && (size -= 3) > 26);
       words.forEach((x, i) => g.fillText(x, 20, 88 + i * (size + 2)));
-      g.fillStyle = role === 'atk' ? '#b83a12' : '#1c5fa8';
-      if (value !== '') {
-        g.textAlign = 'center'; g.font = `700 190px ${FONT}`; g.fillText(`${value}`, w / 2, h - 76);
-        g.font = `600 42px ${FONT}`; g.fillText(role === 'atk' ? 'Ataque' : 'Defesa', w / 2, h - 24);
+      if (d.casas) {
+        drawMove(g, d, 24, 206, w - 48, 170, dir);
+        if (d.passos) { g.fillStyle = '#14283c'; g.font = `700 40px ${FONT}`; g.textAlign = 'center'; g.fillText('2 vezes', w / 2, h - 18); }
+      } else {
+        const lines = d.para ? ['Barra', ...(d.para.length > 2 ? ['tudo'] : d.para.map((k) => VPF.MOVES[k].nome))] : d.chute ? ['Vale', 'gol'] : [];
+        g.fillStyle = d.para ? '#1c5fa8' : '#b83a12'; g.textAlign = 'center';
+        lines.forEach((x, i) => { g.font = `700 ${i || !d.para ? 62 : 46}px ${FONT}`; g.fillText(x, w / 2, 235 + i * 68); });
       }
       g.strokeStyle = '#14283c'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8);
     });
@@ -189,10 +205,12 @@
       world.scene.add(this.tray);
       this.piles();
       this.arrow();
-      this.rest = false;
+      this.grid();
+      this.marks = [];
       const prev = b.position.clone();
       world.updaters.push((t, dt) => {
-        world.panTo = b.position.x;
+        // Na tela estreita, a câmera mostra o que vem à frente da bola
+        world.panTo = b.position.x + (world.narrow && this.view ? dirOf(this.view.attacker) * 1.7 : 0);
         this.tray.position.x = world.narrow ? world.shift : 0;
         const dx = b.position.x - prev.x, dz = b.position.z - prev.z;
         b.rotateOnWorldAxis(v3(0, 0, 1), -dx / 0.15);
@@ -213,7 +231,7 @@
     }
 
     /* Onde fica cada um: formação deslocada pela bola, condutor na bola, marcador na frente dele */
-    ballSpot(v) { return v3(-4.8 + 2.4 * v.marker, BALL_Y, v.lance === 1 || v.center ? 0 : Math.sin(v.lance * 2.3) * 1.7); }
+    ballSpot(v) { return cellAt(v.ball, BALL_Y); }
     layout(v) {
       const ball = this.ballSpot(v), all = [];
       for (const p of [0, 1]) {
@@ -221,13 +239,22 @@
         FORMATIONS[v.forms[p]].linhas.forEach((n, l) => {
           for (let i = 0; i < n; i++) spots.push([[-3.9, -1.7, 0.7][l] + (i % 2) * 0.35, ((i + 1) / (n + 1) - 0.5) * 6.4 * d]);
         });
-        spots.forEach(([x, z], i) => all.push({ p, i, x: clamp(d * x + (i ? (v.marker - 2) * 1.05 : 0), -5.3, 5.3) * 1, z, off: v.off[p] && i === 10 }));
+        spots.forEach(([x, z], i) => all.push({ p, i, x: clamp(d * x + (i ? (v.ball.z - 2) * 1.05 : 0), -5.3, 5.3), z, off: v.off[p] && i === 10 }));
       }
       for (const a of all) if (a.i === 0) a.x = dirOf(a.p) * -5.6;
-      const near = (p) => all.filter((a) => a.p === p && a.i && !a.off).sort((a, b) => Math.hypot(a.x - ball.x, a.z - ball.z) - Math.hypot(b.x - ball.x, b.z - ball.z))[0];
-      const d = dirOf(v.attacker), holder = near(v.attacker), marker = near(1 - v.attacker);
+      const near = (p, at) => all.filter((a) => a.p === p && a.i && !a.off && !a.fixed).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+      const d = dirOf(v.attacker);
+      // No drible quem conduz continua sendo o mesmo jogador
+      const holder = (v.carry && all.find((a) => a.p === v.attacker && a.i === v.carry && !a.off)) || near(v.attacker, ball);
       Object.assign(holder, { x: ball.x - d * 0.36, z: ball.z - 0.02, fixed: true });
-      Object.assign(marker, { x: clamp(ball.x + d * 0.85, -5.3, 5.3), z: ball.z + 0.12, fixed: true });
+      const marker = near(1 - v.attacker, ball);
+      Object.assign(marker, { x: clamp(ball.x + d * 0.85, -5.3, 5.3), z: ball.z - 0.25, fixed: true });
+      // Um defensor em cada casa marcada, atrás da carta
+      for (const m of v.marks ?? []) {
+        if (m.z === v.ball.z && m.l === v.ball.l) continue;
+        const at = cellAt(m), a = near(1 - v.attacker, at);
+        if (a) Object.assign(a, { x: at.x, z: at.z - 0.45, fixed: true });
+      }
       for (let k = 0; k < 14; k++) for (const a of all) for (const b of all) {
         if (a === b || a.fixed || !a.i) continue;
         const dx = a.x - b.x, dz = a.z - b.z || 0.01, dist = Math.hypot(dx, dz), min = b.fixed ? 0.95 : 0.7;
@@ -291,14 +318,58 @@
         ring.material.color.copy(dots.material.color);
       });
     }
-    aim(type) {
-      if (!type) return void (this.aimAt = null);
-      const v = this.view, d = dirOf(v.attacker), gol = PLAYS[type].gol;
-      const m = v.marker + d * (PLAYS[type].casas || 0);
+    /** cell: casa do campo; corner: canto do gol; sem nada, apaga a seta. */
+    aim({ cell, corner, mov = 'toque' } = {}) {
+      if (!cell && corner === undefined) return void (this.aimAt = null);
+      const d = dirOf(this.view.attacker);
       this.aimAt = {
-        to: gol ? v3(d * 5.95, 0.4, 0.45) : v3(-4.8 + 2.4 * m, 0, clamp(-this.ball.position.z * 0.6, -1.4, 1.4)),
-        h: { passe: 0.25, lancamento: 1.7, chute: 0.45 }[type], color: v.attacker === 0 ? '#ffcb2e' : '#ff6a3a',
+        to: cell ? cellAt(cell) : v3(d * 5.95, 0.4, (corner - 1) * CORNER),
+        h: cell ? { toque: 0.2, drible: 0.05, lancamento: 1.7 }[mov] : 0.45, color: this.view.attacker === 0 ? '#ffcb2e' : '#ff6a3a',
       };
+    }
+
+    /* ---------- Corredores e marcação ---------- */
+    grid() {
+      const m = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.22, depthWrite: false });
+      const line = (x, z, w, h) => { const l = new T.Mesh(new T.PlaneGeometry(w, h), m); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.022, z); this.w.scene.add(l); };
+      for (const z of [-1, 1]) for (let i = 0; i < 24; i++) line(-5.75 + i * 0.5, (z * LANE) / 2, 0.26, 0.045);
+      for (let i = 0; i < 4; i++) for (let k = 0; k < 13; k++) line(-3.6 + i * 2.4, -3 + k * 0.5, 0.045, 0.26);
+    }
+    /** Cartas viradas voam para as casas. origins: uid -> ponto na tela. */
+    async setMarks(p, list, origins = {}, d = 0.55) {
+      await Promise.all(list.map((c, i) => {
+        const m = { uid: c.uid, z: c.z, l: c.l, p, ...cardMesh(back()) };
+        const at = cellAt(c, 0.05), o = origins[c.uid];
+        at.z += 0.42;
+        this.marks.push(m);
+        m.g.position.copy(o ? this.w.unproject(o.x, o.y, 1.6) : this.pileAt[p].clone().setY(0.4));
+        m.flip.rotation.z = Math.PI;
+        m.g.scale.setScalar(0.8);
+        this.w.scene.add(m.g);
+        m.g.visible = false;
+        return this.moveCard(m, { p: at, s: 0.62, ry: Math.sin(i * 7) * 0.06, rz: Math.PI }, d, i * 0.12, 0.6)
+          .then(() => { this.w.shake(0.03); this.w.burst(at, '#7fc4ff', 1, 0.4); });
+      }));
+    }
+    async reveal(cell, id) {
+      const m = this.marks.find((x) => x.z === cell.z && x.l === cell.l);
+      if (!m) return;
+      m.box.material[2] = faceMat(id);
+      m.open = true;
+      const y = m.g.position.y;
+      await tween(0.42, (n) => {
+        m.flip.rotation.z = Math.PI * (1 - n);
+        m.g.position.y = y + Math.sin(n * Math.PI) * 0.5 + n * 0.5;
+        m.g.rotation.x = 0.75 * n;
+        m.g.scale.setScalar(0.62 + 0.4 * n);
+      }, ease.io);
+      await wait(0.35);
+      tween(0.35, (n) => { m.g.position.y = y + 0.5 * (1 - n); m.g.rotation.x = 0.75 * (1 - n); m.g.scale.setScalar(1.02 - 0.44 * n); }, ease.io, 0.45);
+    }
+    async clearMarks() {
+      const all = this.marks;
+      this.marks = [];
+      await Promise.all(all.map((m, i) => this.moveCard(m, { p: this.pileAt[m.p].clone().setY(0.22), s: 1, ry: 0, rz: Math.PI }, 0.45, i * 0.05, 0.4).then(() => this.w.scene.remove(m.g))));
     }
 
     /* ---------- Cartas na mesa ---------- */
@@ -313,19 +384,18 @@
     }
     slot(p, i, n) {
       const slim = this.w.narrow, s = slim ? 0.72 : 1;
-      // O placar da disputa tem largura fixa em pixels: as cartas começam depois dele
+      // O texto do lance tem largura fixa em pixels: as cartas começam depois dele
       const px = this.w.project(v3(1, 0, 5.2)).x - this.w.project(v3(0, 0, 5.2)).x;
-      const start = slim ? 0.62 : clamp(142 / px, 1.7, 3.2), room = slim ? 1.75 : 6.3 - start;
+      const start = slim ? 0.1 : clamp(142 / px, 1.7, 3.2), room = slim ? 2.2 : 6.3 - start;
       const step = Math.min(CW * 1.06 * s, n > 1 ? (room - CW * s) / (n - 1) : 9);
       return { p: v3((p ? 1 : -1) * (start + CW * s * 0.5 + i * step), 0.0 + i * 0.03, 5.2), s, ry: (p ? -1 : 1) * 0.04 + Math.sin(i * 7 + p) * 0.03 };
     }
-    /** list: [{uid,id,value}] já com todas as cartas do lado p; origins: uid -> ponto na tela de onde a carta sai */
-    async lay(p, list, role, origins = {}) {
+    /** list: [{uid,id}] já com todas as cartas do lado p; origins: uid -> ponto na tela de onde a carta sai */
+    async lay(p, list, origins = {}) {
       const mine = this.cards[p], fresh = [];
       list.forEach((c) => {
         let m = mine.find((x) => x.uid === c.uid);
-        if (!m) { m = { uid: c.uid, ...cardMesh(faceMat(c.id, c.value, role)), isNew: true }; mine.push(m); fresh.push(m); }
-        else m.box.material[2] = faceMat(c.id, c.value, role);
+        if (!m) { m = { uid: c.uid, ...cardMesh(faceMat(c.id, dirOf(p))), isNew: true }; mine.push(m); fresh.push(m); }
       });
       await Promise.all(mine.map((m, i) => {
         const to = this.slot(p, i, mine.length);
@@ -375,7 +445,7 @@
     }
     /** Compra no Mercado: a carta aparece, mostra a frente e entra no topo do monte. */
     async buy(p, id) {
-      const c = cardMesh(faceMat(id, CARDS[id].atk || '', 'atk')), s = this.w.scene;
+      const c = cardMesh(faceMat(id, dirOf(p))), s = this.w.scene;
       const from = v3((p ? 1 : -1) * 4.4, 2.6, 4.4);
       c.g.position.copy(from);
       s.add(c.g);
@@ -391,37 +461,44 @@
     }
 
     /* ---------- Coreografias ---------- */
-    /** Ameaça: o condutor balança, o marcador aperta. */
-    feint(p) {
-      const me = p === this.view.attacker, f = me ? this.holder : this.guard, o = f.pose;
-      if (!me) return tween(0.45, (n) => { o.tilt = 0.4 * Math.sin(n * Math.PI); o.kick = 0.5 * Math.sin(n * Math.PI); o.y = 0.12 * Math.sin(n * Math.PI); }, ease.lin);
-      const b = this.ball.position, z = b.z, id = (this.ballId = (this.ballId ?? 0) + 1);
-      return tween(0.55, (n) => {
-        const s = Math.sin(n * Math.PI * 2) * (1 - n * 0.4);
-        o.roll = s * 0.28; o.run = Math.sin(n * Math.PI) * 0.6;
-        if (id === this.ballId) b.z = n >= 1 ? z : z + s * 0.24;
-      }, ease.lin);
-    }
-    async pass(type, next, say) {
-      const from = this.holder, long = type === 'lancamento', l = this.layout(next), late = this.guard;
-      this.aim(null);
-      await from.kick(long ? 1.15 : 0.8);
-      this.w.shake(long ? 0.05 : 0.025);
-      this.w.burst(this.ball.position, '#ffffff', 0.6, 0.35);
-      const d = long ? 0.95 : 0.6;
-      this.w.beam(this.ball.position.clone(), l.ball.clone(), next.attacker ? '#ff6a3a' : '#ffcb2e', d, long ? 3.6 : 0.5);
-      late.tackle(late.at.clone().lerp(from.at, 0.5));
-      const go = this.fly(l.ball, d, long ? 1.8 : 0.25, long ? ease.lin : ease.out);
-      const move = wait(0.12).then(() => this.place(next, d * 1.05, true));
-      await go;
-      this.w.burst(l.ball, next.attacker ? '#ff6a3a' : '#ffcb2e', 1.3);
-      this.w.excite[next.attacker] = Math.max(this.w.excite[next.attacker], 0.45);
-      say?.(l.ball);
-      await move;
+    /** Um movimento do ataque. mid: retrato com a bola já na casa nova; next: depois da roubada, se houver. */
+    async move(step, mid, next, say) {
+      const from = this.holder, me = this.view.attacker, color = me ? '#ff6a3a' : '#ffcb2e', to = cellAt(step.to, BALL_Y);
+      this.aim();
+      if (step.mov === 'drible') {
+        const o = from.pose, d = 0.75;
+        mid = { ...mid, carry: from.i };
+        tween(d, (n) => { o.roll = n >= 1 ? 0 : Math.sin(n * Math.PI * 4) * 0.3; }, ease.lin);
+        const start = this.ball.position.clone(), id = (this.ballId = (this.ballId ?? 0) + 1);
+        const run = this.place(mid, d, true);
+        await tween(d, (n) => {
+          if (id !== this.ballId) return;
+          this.ball.position.lerpVectors(start, to, n);
+          this.ball.position.z += Math.sin(n * Math.PI * 4) * 0.3 * (1 - n);
+        }, ease.io);
+        await run;
+      } else {
+        const long = step.mov === 'lancamento', d = long ? 0.95 : 0.55;
+        await from.kick(long ? 1.15 : 0.8);
+        this.w.shake(long ? 0.05 : 0.025);
+        this.w.burst(this.ball.position, '#ffffff', 0.6, 0.35);
+        this.w.beam(this.ball.position.clone(), to.clone(), color, d, long ? 3.6 : 0.5);
+        const go = this.fly(to, d, long ? 1.8 : 0.25, long ? ease.lin : ease.out);
+        const run = this.place(mid, d * 1.05, true);
+        await go;
+        if (!step.mark) await run;
+      }
+      this.w.burst(to, color, 1.3);
+      if (!step.mark) return void say?.livre(to);
+      await this.reveal(step.to, step.mark);
+      if (step.stopped) return this.steal(next, say?.parou);
+      this.guard.fall(this.guard.p ? 1 : -1);
+      this.w.excite[me] = Math.max(this.w.excite[me], 0.7);
+      say?.passou(to);
+      await wait(0.35);
     }
     async steal(next, say) {
       const thief = this.guard, loser = this.holder, at = this.ball.position.clone();
-      this.aim(null);
       await thief.tackle(at.clone().setY(0));
       this.w.shake(0.09);
       this.w.burst(at, '#7fc4ff', 1.6);
@@ -432,17 +509,17 @@
       await wait(0.25);
       await this.place(next, 0.7);
     }
-    async shoot(goal, next, say) {
+    async shoot(goal, aimed, covered, next, say) {
       const p = this.view.attacker, d = dirOf(p), shooter = this.holder, keeper = this.players[1 - p][0], w = this.w;
-      const corner = (this.view.lance % 2 ? 1 : -1) * 0.66;
-      this.aim(null);
+      const corner = (aimed - 1) * CORNER, guess = goal ? (covered[0] - 1) * CORNER : corner;
+      this.aim();
       w.go(p === 0 ? 'gol1' : 'gol0', 0.75);
       await wait(0.6);
       await shooter.kick(1.3);
       w.shake(0.1);
       const target = v3(d * (goal ? 6.35 : 5.45), goal ? 0.72 : 0.5, corner);
       w.beam(this.ball.position.clone(), target, p ? '#ff6a3a' : '#ffcb2e', 0.42, 0.7);
-      keeper.dive(goal ? -corner * 0.9 : corner, goal ? 1 : 0.8);
+      keeper.dive(guess * 0.95, guess ? (goal ? 1 : 0.8) : 0.15);
       await this.fly(target, 0.42, 0.25, ease.lin);
       if (!goal) {
         w.shake(0.12);
@@ -477,7 +554,7 @@
     /** Falta: carrinho, queda e o cartão subindo acima do faltoso. */
     async foul(red, next, say) {
       const bad = this.guard, hurt = this.holder, s = this.w.scene;
-      this.aim(null);
+      this.aim();
       await bad.tackle(hurt.at.clone().add(v3(dirOf(hurt.p) * 0.3, 0, 0)));
       this.w.shake(0.14);
       this.w.burst(hurt.at, '#ffffff', 1.5);
@@ -494,29 +571,10 @@
       s.remove(g);
       await this.place(next, 0.6);
     }
-    /** Impedimento: a bandeira sobe na linha e a jogada morre. */
-    async offside(next, say) {
-      const d = dirOf(this.view.attacker), x = this.ball.position.x + d * 1.1, s = this.w.scene;
-      this.aim(null);
-      await this.holder.kick(0.9);
-      this.fly(v3(x + d * 0.6, BALL_Y, 0.4), 0.5, 0.4);
-      const flag = drawn([part(new T.CylinderGeometry(0.03, 0.03, 1.3, 6), '#e8e2d0', 0, 0.65, 0), part(new T.BoxGeometry(0.55, 0.4, 0.03), '#ff6a3a', 0.28, 1.1, 0), part(new T.BoxGeometry(0.28, 0.2, 0.04), '#ffcb2e', 0.14, 1.2, 0)], 0.025);
-      const line = new T.Mesh(new T.PlaneGeometry(0.09, 7), new T.MeshBasicMaterial({ color: new T.Color('#ffcb2e').multiplyScalar(1.5), transparent: true }));
-      line.rotation.x = -Math.PI / 2;
-      line.position.set(x, 0.03, 0);
-      flag.position.set(x, 0, 3.6);
-      s.add(flag, line);
-      await tween(0.4, (n) => { flag.scale.setScalar(Math.max(0.001, 1.3 * n)); line.scale.y = Math.max(0.001, n); }, ease.back);
-      this.w.shake(0.06);
-      say?.(v3(x, 0.8, 1.5));
-      await tween(0.95, (n) => { flag.rotation.z = Math.sin(n * 20) * 0.35 * (1 - n * 0.5); line.material.opacity = 1 - n * 0.6; }, ease.lin);
-      s.remove(flag, line);
-      await this.place(next, 0.7);
-    }
     /** Segurar: toca de lado entre três companheiros. */
     async hold(next, say) {
       const p = this.view.attacker, h = this.holder;
-      this.aim(null);
+      this.aim();
       const mates = this.players[p].filter((f) => f.i && f !== h && !f.gone).sort((a, b) => a.at.distanceTo(h.at) - b.at.distanceTo(h.at)).slice(0, 2);
       let from = h;
       say?.(this.ball.position);
@@ -528,7 +586,7 @@
       await this.place(next, 0.4);
     }
     async clear(next, say) {
-      this.aim(null);
+      this.aim();
       await this.holder.kick(1.1);
       this.w.shake(0.04);
       const move = this.place(next, 0.8, true);
@@ -537,5 +595,6 @@
       await move;
     }
   }
+  Match.cellAt = cellAt;
   root.VPF.Match = Match;
 })(globalThis);

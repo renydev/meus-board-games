@@ -1,8 +1,9 @@
 /* Motor de regras: não conhece tela nem IA. Jogadores são 0 e 1.
-   Marcador: 0 (área do jogador 0) a 4 (área do jogador 1).
-   Fases: open (ataque escolhe a jogada) -> duel (cobrir ou desistir) -> between (compras) -> open ... over */
+   Campo: zona 0 (área do jogador 0) a 4 (área do jogador 1), corredor 0 a 2.
+   Fases: mark (defesa marca casas) -> attack (ataque move a bola, carta a carta) -> [react: falta?] -> [shot: canto e goleiro]
+          -> between (compras) -> mark ... over */
 (function (root) {
-  const { CARDS, FORMATIONS, PLAYS, SETUP } = root.VPF;
+  const { CARDS, FORMATIONS, SETUP } = root.VPF;
 
   // Gerador com semente: a mesma semente e as mesmas decisões reproduzem a partida.
   function nextRandom(s) {
@@ -24,9 +25,12 @@
     Object.entries(counts).flatMap(([id, n]) => Array.from({ length: n }, () => makeCard(s, id)));
   const def = (card) => CARDS[card.id];
   const other = (p) => 1 - p;
+  const dirOf = (p) => (p === 0 ? 1 : -1);
   const fail = (msg) => { throw new Error(msg); };
   const log = (s, text) => s.log.push({ minuto: minute(s), text });
   const minute = (s) => (s.lance - 1) * 5;
+  const form = (s, p) => FORMATIONS[s.players[p].formation];
+  const same = (a, b) => a.z === b.z && a.l === b.l;
 
   function draw(s, p, n) {
     const pl = s.players[p];
@@ -43,12 +47,17 @@
   function createGame(opts = {}) {
     const seed = (opts.seed ?? Math.floor(Math.random() * 1e9)) | 0;
     const s = {
-      seed, rng: seed, nextUid: 1, lance: 1, phase: 'open', marker: 2, attacker: 0,
-      boost: null,       // 'contra' ou 'falta': vantagem do ataque neste lance
-      held: false,       // o ataque segurou a bola no lance anterior?
-      pendingBurn: null, duel: null, last: null, winner: null, tiebreak: null,
+      seed, rng: seed, nextUid: 1, lance: 1, phase: 'mark', attacker: 0,
+      ball: { z: 2, l: 1 },
+      marks: [],         // casas marcadas neste lance: { uid, id, z, l, open }
+      path: [],          // o que o ataque já fez neste lance
+      chain: null,       // repetição pendente da Tabela ou da Corrida: { id, left }
+      seen: [],          // marcações que o ataque espiou
+      stale: 0,          // lances seguidos sem avançar
+      from: 2,           // zona (do ataque) em que o lance começou
+      shot: null, pendingBurn: null, last: null, winner: null, tiebreak: null,
       players: [], market: {}, log: [],
-      stats: { disputas: 0, respostas: 0, viradas: 0, faltas: 0, impedimentos: 0, seguradas: 0, chutes: 0 },
+      stats: { movimentos: 0, dribladas: 0, roubadas: 0, paradas: 0, faltas: 0, chutes: 0, defesas: 0 },
     };
     for (let p = 0; p < 2; p++) {
       s.players.push({
@@ -71,220 +80,242 @@
     return s;
   }
 
-  // Quem precisa decidir agora
-  const toAct = (s) => (s.phase === 'open' ? s.attacker : s.phase === 'duel' ? s.duel.turn : null);
-  const zoneOf = (s, p) => (p === 0 ? s.marker : 4 - s.marker);
-  const attackZone = (s) => zoneOf(s, s.attacker);
-  const targetZone = (s, type) => (PLAYS[type].gol ? 5 : attackZone(s) + PLAYS[type].casas);
-
-  const playLegal = (s, type) =>
-    PLAYS[type].gol ? attackZone(s) >= 3 : targetZone(s, type) <= 4;
-
-  /* Pontos */
-  function cardPoints(s, p, card, type, count) {
-    const d = def(card);
-    const attacking = p === s.attacker;
-    let n = (attacking ? d.atk : d.def) || 0;
-    const x = d.extra || {};
-    if (attacking) {
-      n += x[type] || 0;
-      if (s.boost === 'falta') n += x.falta || 0;
-    } else if (type === 'chute') n += x.goleiro || 0;
-    if (d.tabela) n += d.tabela * (count - 1);
-    return n;
+  // Quem precisa decidir agora. No chute, o ataque escolhe o canto primeiro, em segredo.
+  function toAct(s) {
+    if (s.phase === 'attack') return s.attacker;
+    if (s.phase === 'mark' || s.phase === 'react') return other(s.attacker);
+    if (s.phase === 'shot') return s.shot.corner === null ? s.attacker : other(s.attacker);
+    return null;
   }
+  const zoneOf = (p, z) => (p === 0 ? z : 4 - z);           // zona vista por quem ataca
+  const attackZone = (s) => zoneOf(s.attacker, s.ball.z);
 
-  // Vantagens fixas do lance, com o motivo de cada uma
-  function bonuses(s, p, type) {
-    const f = FORMATIONS[s.players[p].formation];
-    const list = [];
-    const add = (label, n) => { if (n) list.push({ label, n }); };
-    if (p === s.attacker) {
-      if (s.boost === 'contra') add('contra-ataque', SETUP.contraAtaque + (f.contra || 0));
-      if (s.boost === 'falta') add('falta sofrida', SETUP.bonusFalta);
-      add('formação', (f.atk || 0) + (type === 'chute' ? f.chute || 0 : 0));
-    } else {
-      const r = PLAYS[type].rival;
-      add(type === 'chute' ? 'goleiro' : 'bola longa', typeof r === 'object' ? r[attackZone(s)] : r);
-      add('formação', f.def || 0);
-    }
-    return list;
-  }
-
-  function total(s, p, type, cards) {
-    return bonuses(s, p, type).reduce((t, b) => t + b.n, 0) +
-      cards.reduce((t, c) => t + cardPoints(s, p, c, type, cards.length), 0);
-  }
-  const duelTotal = (s, p, extra = []) => total(s, p, s.duel.type, [...s.duel.cards[p], ...extra]);
-
-  // Total que as cartas dariam e o que precisam superar
-  function preview(s, p, uids, type = s.duel?.type) {
-    const cards = uids.map((u) => s.players[p].hand.find((c) => c.uid === u) ?? fail('Carta não está na mão.'));
-    const played = s.duel ? s.duel.cards : [[], []];
-    const mine = total(s, p, type, [...played[p], ...cards]);
-    const rival = total(s, other(p), type, played[other(p)]);
-    return { mine, rival, ok: cards.length > 0 && mine > rival };
-  }
-
-  /* Decisões */
-  function assertTurn(s, p) {
+  function assertTurn(s, p, phase) {
     if (toAct(s) !== p) fail('Não é a vez desse jogador.');
+    if (phase && s.phase !== phase) fail('Não é hora disso.');
     if (s.pendingBurn !== null) fail('Escolha antes a carta para queimar.');
   }
+  const inHand = (s, p, uid) => s.players[p].hand.find((c) => c.uid === uid) ?? fail('Carta não está na mão.');
   function takeFromHand(s, p, uid) {
     const hand = s.players[p].hand;
-    const i = hand.findIndex((c) => c.uid === uid);
-    if (i < 0) fail('Carta não está na mão.');
-    return hand.splice(i, 1)[0];
+    hand.splice(hand.indexOf(inHand(s, p, uid)), 1);
   }
-  function layCards(s, p, uids) {
-    if (new Set(uids).size !== uids.length) fail('Carta repetida.');
+
+  /* Defesa: marcar */
+  const maxMarks = (s, p) => SETUP.marcas + (form(s, p).marcas || 0) - (s.players[p].faltas >= SETUP.faltasMax ? 1 : 0);
+
+  // Ao lado da bola e até 2 zonas à frente dela
+  function markable(s) {
+    const cells = [], zone = attackZone(s);
+    for (let d = 0; d <= SETUP.alcance && zone + d <= 4; d++)
+      for (let l = 0; l < 3; l++) if (d || l !== s.ball.l) cells.push({ z: s.ball.z + d * dirOf(s.attacker), l });
+    return cells;
+  }
+
+  function mark(s, p, list) {
+    assertTurn(s, p, 'mark');
+    if (list.length > maxMarks(s, p)) fail('Marcações demais.');
+    const cells = markable(s);
+    list.forEach((m, i) => {
+      inHand(s, p, m.uid);
+      if (!cells.some((c) => same(c, m))) fail('Essa casa não pode ser marcada.');
+      if (list.some((o, j) => j < i && (same(o, m) || o.uid === m.uid))) fail('Uma carta por casa.');
+    });
+    for (const m of list) {
+      s.marks.push({ uid: m.uid, id: inHand(s, p, m.uid).id, z: m.z, l: m.l, open: false });
+      takeFromHand(s, p, m.uid);
+    }
+    s.phase = 'attack';
+    log(s, `${s.players[p].name} marca ${list.length} ${list.length === 1 ? 'casa' : 'casas'}.`);
+  }
+  const markAt = (s, cell) => s.marks.find((m) => !m.open && same(m, cell));
+
+  /* Ataque: mover */
+  function targetsOf(attacker, ball, id) {
+    return (CARDS[id].casas || [])
+      .map(([dz, dl]) => ({ z: ball.z + dz * dirOf(attacker), l: ball.l + dl }))
+      .filter((c) => c.z >= 0 && c.z <= 4 && c.l >= 0 && c.l <= 2);
+  }
+  const targets = (s, id) => targetsOf(s.attacker, s.ball, id);
+
+  // uid nulo repete a Tabela ou a Corrida que está em andamento
+  function move(s, p, uid, cell) {
+    assertTurn(s, p, 'attack');
     const pl = s.players[p];
-    const cards = uids.map((u) => takeFromHand(s, p, u));
-    s.duel.cards[p].push(...cards);
-    for (const c of cards) pl.torcida += def(c).torcida || 0;
-    draw(s, p, cards.reduce((t, c) => t + (def(c).compra || 0), 0));
-    s.duel.turn = other(p);
-    // Fotografia para a tela: continua válida depois que a posse muda
-    s.duel.totals = [0, 1].map((q) => duelTotal(s, q));
-    s.duel.bonuses = [0, 1].map((q) => bonuses(s, q, s.duel.type));
-    s.duel.values = [0, 1].map((q) => s.duel.cards[q].map((c) => cardPoints(s, q, c, s.duel.type, s.duel.cards[q].length)));
-  }
-  const playable = (card) => !def(card).acao;
-
-  function open(s, p, type, uids) {
-    assertTurn(s, p);
-    if (s.phase !== 'open' || !PLAYS[type] || !playLegal(s, type)) fail('Jogada não permitida daqui.');
-    if (uids.some((u) => !playable(s.players[p].hand.find((c) => c.uid === u) ?? fail('Carta não está na mão.')))) fail('Essa carta é uma ação.');
-    if (!preview(s, p, uids, type).ok) fail('A jogada precisa superar a vantagem da defesa.');
-    s.duel = { type, cards: [[], []], turn: p };
-    s.phase = 'duel';
-    s.stats.disputas++;
-    if (type === 'chute') s.stats.chutes++;
-    layCards(s, p, uids);
-    log(s, `${s.players[p].name} tenta ${PLAYS[type].nome.toLowerCase()} com ${duelTotal(s, p)}.`);
-  }
-
-  function cover(s, p, uids) {
-    assertTurn(s, p);
-    if (s.phase !== 'duel') fail('Não há disputa.');
-    if (uids.some((u) => !playable(s.players[p].hand.find((c) => c.uid === u) ?? fail('Carta não está na mão.')))) fail('Essa carta é uma ação.');
-    if (!preview(s, p, uids).ok) fail('Precisa superar o total do rival.');
-    layCards(s, p, uids);
-    s.stats.respostas++;
-    log(s, `${s.players[p].name} cobre: ${duelTotal(s, p)}.`);
+    const id = uid === null ? s.chain?.id ?? fail('Não há movimento para repetir.') : inHand(s, p, uid).id;
+    const d = CARDS[id];
+    if (!targets(s, id).some((c) => same(c, cell))) fail('A bola não chega nessa casa com essa carta.');
+    if (uid !== null) {
+      const card = inHand(s, p, uid);
+      takeFromHand(s, p, uid);
+      pl.inPlay.push(card);
+      pl.torcida += d.torcida || 0;
+      draw(s, p, d.compra || 0);
+    }
+    s.chain = uid === null ? (s.chain.left > 1 ? { id, left: s.chain.left - 1 } : null) : d.passos > 1 ? { id, left: d.passos - 1 } : null;
+    const before = attackZone(s), m = markAt(s, cell);
+    const step = { id, mov: d.mov, from: { ...s.ball }, to: { z: cell.z, l: cell.l }, mark: m?.id ?? null, stopped: false };
+    s.ball = { ...step.to };
+    s.path.push(step);
+    s.stats.movimentos++;
+    if (m) {
+      m.open = true;
+      if (CARDS[m.id].para?.includes(d.mov)) {
+        step.stopped = true;
+        s.stats.roubadas++;
+        log(s, `${d.nome} do ${pl.name} barrado por ${CARDS[m.id].nome}: bola do ${s.players[other(p)].name}.`);
+        return turnover(s, 'desarme');
+      }
+      s.stats.dribladas++;
+      draw(s, p, d.seduz || 0);
+      log(s, `${d.nome} do ${pl.name} passa por ${CARDS[m.id].nome}.`);
+    } else log(s, `${d.nome} do ${pl.name}.`);
+    if (attackZone(s) === 3 && before < 3 && s.players[other(p)].faltas < SETUP.faltasMax) s.phase = 'react';
   }
 
-  function giveUp(s, p) {
-    assertTurn(s, p);
-    if (s.phase !== 'duel') fail('Não há disputa.');
-    if (p === s.attacker) steal(s, 'desarme');
-    else succeed(s);
+  // Parar: garante o terreno. Dois lances seguidos sem avançar entregam a bola.
+  const wouldStall = (s) => attackZone(s) <= s.from && s.stale + 1 >= SETUP.enrolar;
+  function stop(s, p) {
+    assertTurn(s, p, 'attack');
+    s.stats.paradas++;
+    if (wouldStall(s)) {
+      log(s, `${s.players[p].name} enrola demais e perde a bola.`);
+      return turnover(s, 'enrolou');
+    }
+    s.stale = attackZone(s) > s.from ? 0 : s.stale + 1;
+    log(s, s.path.length ? `${s.players[p].name} para e segura o terreno.` : `${s.players[p].name} segura a bola.`);
+    endLance(s, 'parou', { by: p, extra: [p, (s.path.length ? 0 : SETUP.compraSemJogar) + (form(s, p).posse || 0)] });
   }
 
-  const canFoul = (s, p) =>
-    s.phase === 'duel' && toAct(s) === p && s.pendingBurn === null && p !== s.attacker &&
-    s.duel.type !== 'chute' && s.players[p].faltas < SETUP.faltasMax;
-
+  /* Falta: só quando a bola acaba de entrar no Ataque, antes da área */
+  const canFoul = (s, p) => s.phase === 'react' && toAct(s) === p;
   function foul(s, p) {
     if (!canFoul(s, p)) fail('Não dá para fazer falta agora.');
     const pl = s.players[p];
     pl.faltas++;
     s.stats.faltas++;
+    s.stale = 0;
     log(s, pl.faltas >= SETUP.faltasMax
       ? `Falta do ${pl.name} e segundo amarelo: um jogador expulso.`
       : `Falta do ${pl.name} para parar a jogada. Cartão amarelo.`);
-    endLance(s, 'falta', { boost: 'falta' });
+    endLance(s, 'falta', { by: s.attacker, extra: [s.attacker, SETUP.compraFalta] });
+  }
+  function letGo(s, p) {
+    assertTurn(s, p, 'react');
+    s.phase = 'attack';
   }
 
-  const canOffside = (s, p) =>
-    s.phase === 'duel' && toAct(s) === p && s.pendingBurn === null && p !== s.attacker &&
-    s.duel.type !== 'chute' && targetZone(s, s.duel.type) === 4;
+  /* Chute: { corners: cantos possíveis, covers: quantos o goleiro cobre } ou null se não dá */
+  function shotInfoAt(zone, lane, formation, id) {
+    if (zone < 3) return null;
+    const c = id ? CARDS[id] : {}, f = FORMATIONS[formation];
+    if (id && !c.chute) return null;
+    if (zone === 3 && !id) return null;
+    const strong = zone === 4 ? c.chute || f.matador : c.longe;
+    const corners = lane === 1 || f.pontas ? [0, 1, 2] : [0, 1, 2].filter((k) => k !== 2 - lane);
+    const covers = strong ? 1 : 2;
+    return covers < corners.length ? { corners, covers } : null;
+  }
+  const shotInfo = (s, id = null) => shotInfoAt(attackZone(s), s.ball.l, s.players[s.attacker].formation, id);
 
-  function offside(s, p, uid) {
-    if (!canOffside(s, p)) fail('Impedimento só vale quando a bola entraria na sua área.');
-    if (s.players[p].hand.find((c) => c.uid === uid)?.id !== 'impedimento') fail('Carta inválida.');
-    s.players[p].inPlay.push(takeFromHand(s, p, uid));
-    s.stats.impedimentos++;
-    steal(s, 'impedimento');
+  function shoot(s, p, uid = null) {
+    assertTurn(s, p, 'attack');
+    const card = uid === null ? null : inHand(s, p, uid);
+    const info = shotInfo(s, card?.id) ?? fail('Não dá para chutar daqui assim.');
+    if (card) {
+      takeFromHand(s, p, uid);
+      s.players[p].inPlay.push(card);
+    }
+    s.shot = { ...info, id: card?.id ?? null, corner: null };
+    s.chain = null;
+    s.phase = 'shot';
+    s.stats.chutes++;
+    log(s, `${s.players[p].name} prepara o chute${attackZone(s) === 3 ? ' de longe' : ''}.`);
+  }
+  function aim(s, p, corner) {
+    assertTurn(s, p, 'shot');
+    if (p !== s.attacker || !s.shot.corners.includes(corner)) fail('Canto inválido.');
+    s.shot.corner = corner;
+  }
+  // Quantos cantos o goleiro cobre, com ou sem a Muralha
+  const coverCount = (s, wall) => Math.min(s.shot.covers + (wall ? 1 : 0), s.shot.corners.length - 1);
+  function keep(s, p, corners, wallUid = null) {
+    assertTurn(s, p, 'shot');
+    if (p === s.attacker) fail('Quem defende é o rival.');
+    if (wallUid !== null && !def(inHand(s, p, wallUid)).goleiro) fail('Carta inválida.');
+    if (new Set(corners).size !== corners.length || corners.length !== coverCount(s, wallUid !== null) || corners.some((c) => !s.shot.corners.includes(c))) fail('Cantos inválidos.');
+    if (wallUid !== null) {
+      s.players[p].inPlay.push(inHand(s, p, wallUid));
+      takeFromHand(s, p, wallUid);
+    }
+    s.shot.covered = [...corners];
+    const a = s.attacker, A = s.players[a], D = s.players[p];
+    if (corners.includes(s.shot.corner)) {
+      s.stats.defesas++;
+      log(s, `Defendeu! ${D.name} sai com a bola.`);
+      s.ball.l = 1;
+      return turnover(s, 'defesa');
+    }
+    A.goals++;
+    A.discard.push(makeCard(s, 'gol'));
+    D.torcida += SETUP.torcidaAoSofrerGol;
+    log(s, `GOL do ${A.name}! ${s.players[0].goals} × ${s.players[1].goals}.`);
+    s.ball = { z: 2, l: 1 };
+    s.attacker = p;
+    s.stale = 0;
+    endLance(s, 'gol', { by: a });
   }
 
-  const canHold = (s, p) => s.phase === 'open' && toAct(s) === p && s.pendingBurn === null && !s.held;
-
-  function hold(s, p) {
-    if (!canHold(s, p)) fail('Não dá para segurar a bola duas vezes seguidas.');
-    const extra = SETUP.compraSegurar + (FORMATIONS[s.players[p].formation].segurar || 0);
-    s.stats.seguradas++;
-    log(s, `${s.players[p].name} segura a bola e recompõe a mão.`);
-    endLance(s, 'segurou', { extra, held: true, boost: null });
-  }
-
-  // Entregar a bola: saída para quem não pode ou não quer abrir jogada
-  function clearBall(s, p) {
-    assertTurn(s, p);
-    if (s.phase !== 'open') fail('Só antes de abrir a jogada.');
-    s.attacker = other(p);
-    log(s, `${s.players[p].name} afasta a bola e entrega a posse.`);
-    endLance(s, 'afastou', { by: p });
-  }
-
-  function steal(s, how) {
+  // A bola troca de dono: quem perdeu não compra cartas para o próximo lance
+  function turnover(s, how) {
     const a = s.attacker, d = other(a);
-    s.stats.viradas++;
     s.players[d].torcida += SETUP.torcidaDesarme;
     s.attacker = d;
-    log(s, how === 'impedimento' ? `Impedimento! Bola do ${s.players[d].name}.`
-      : s.duel.type === 'chute' ? `Defendeu! ${s.players[d].name} sai com a bola.` : `${s.players[d].name} rouba a bola.`);
-    endLance(s, how, { boost: 'contra', by: a });
+    s.stale = 0;
+    endLance(s, how, { by: a, lost: a, extra: [d, form(s, d).contra || 0] });
   }
 
-  function succeed(s) {
-    const a = s.attacker, A = s.players[a], D = s.players[other(a)];
-    if (PLAYS[s.duel.type].gol) {
-      A.goals++;
-      A.discard.push(makeCard(s, 'gol'));
-      D.torcida += SETUP.torcidaAoSofrerGol;
-      log(s, `GOL do ${A.name}! ${s.players[0].goals} × ${s.players[1].goals}.`);
-      s.marker = 2;
-      s.attacker = other(a);
-      return endLance(s, 'gol', { by: a });
-    }
-    s.marker += (a === 0 ? 1 : -1) * PLAYS[s.duel.type].casas;
-    log(s, `${A.name} avança ${PLAYS[s.duel.type].casas === 2 ? '2 casas' : '1 casa'}.`);
-    endLance(s, 'avanco', { extra: SETUP.compraEmbalo });
-  }
-
-  function endLance(s, outcome, { boost = null, held = false, extra = 0, by = s.attacker } = {}) {
-    const d = s.duel;
+  function endLance(s, outcome, { by, lost = null, extra = [0, 0] }) {
     s.last = {
-      outcome, by, type: d?.type ?? null, extra,
-      cards: d ? d.cards.map((l) => l.map((c) => ({ ...c }))) : [[], []],
-      totals: d ? d.totals : null, bonuses: d?.bonuses, values: d?.values,
+      outcome, by, lost, extra, lance: s.lance,
+      path: s.path, marks: s.marks.filter((m) => m.open), hidden: s.marks.filter((m) => !m.open).map(({ uid, z, l }) => ({ uid, z, l })),
+      shot: s.shot, played: s.players.map((pl) => pl.inPlay.map((c) => ({ ...c }))),
     };
-    if (d) {
-      s.players.forEach((pl, p) => {
-        for (const c of d.cards[p]) (def(c).fadiga ? pl.burned : pl.discard).push(c);
-      });
+    // Marcação revelada vai para o descarte; a que ficou fechada volta para a mão, em segredo
+    const d = s.players[other(by)];
+    for (const m of s.marks) (m.open ? d.discard : d.hand).push({ uid: m.uid, id: m.id });
+    for (const pl of s.players) {
+      for (const c of pl.inPlay) (def(c).fadiga ? pl.burned : pl.discard).push(c);
+      pl.inPlay = [];
     }
-    for (const pl of s.players) { pl.discard.push(...pl.inPlay); pl.inPlay = []; }
-    s.duel = null;
-    s.boost = boost;
-    s.held = held;
-    s.phase = 'between';
+    Object.assign(s, { marks: [], path: [], chain: null, seen: [], shot: null, phase: 'between' });
   }
 
-  /* Ações imediatas */
-  const canUseAction = (s, p, card) => toAct(s) === p && s.pendingBurn === null && !!def(card).acao;
+  /* Ações imediatas: na sua vez de marcar ou de atacar */
+  function canUseAction(s, p, card) {
+    const a = def(card).acao;
+    if (!a || toAct(s) !== p || s.pendingBurn !== null || !['mark', 'attack'].includes(s.phase)) return false;
+    return a !== 'espiar' || (s.phase === 'attack' && peekable(s).length > 0);
+  }
+  const peekable = (s) => s.marks.filter((m) => !m.open && !s.seen.includes(m.uid));
 
-  function useAction(s, p, uid) {
+  function useAction(s, p, uid, cell) {
     const pl = s.players[p];
-    const card = pl.hand.find((c) => c.uid === uid);
-    if (!card || !canUseAction(s, p, card)) fail('Ação não permitida agora.');
-    pl.inPlay.push(takeFromHand(s, p, uid));
-    if (def(card).acao === 'gol') {
+    const card = inHand(s, p, uid);
+    if (!canUseAction(s, p, card)) fail('Ação não permitida agora.');
+    const a = def(card).acao;
+    const spied = a === 'espiar' ? peekable(s).find((m) => cell && same(m, cell)) ?? fail('Escolha uma casa marcada.') : null;
+    takeFromHand(s, p, uid);
+    pl.inPlay.push(card);
+    if (a === 'gol') {
       pl.torcida++;
       draw(s, p, 1);
       return log(s, `${pl.name} usa a Carta de Gol.`);
+    }
+    if (a === 'espiar') {
+      s.seen.push(spied.uid);
+      draw(s, p, def(card).compra);
+      return log(s, `${pl.name} ergue a cabeça e lê uma marcação.`);
     }
     draw(s, p, 2);
     log(s, `${pl.name} faz uma Substituição.`);
@@ -293,7 +324,8 @@
 
   function burnCard(s, p, uid) {
     if (s.pendingBurn !== p) fail('Não há carta para queimar.');
-    const card = takeFromHand(s, p, uid);
+    const card = inHand(s, p, uid);
+    takeFromHand(s, p, uid);
     s.players[p].burned.push(card);
     s.pendingBurn = null;
     log(s, `${s.players[p].name} queima ${def(card).nome}.`);
@@ -335,26 +367,32 @@
 
   const liveCards = (pl) => [...pl.hand, ...pl.deck, ...pl.discard, ...pl.inPlay];
 
+  // Informação pública: o que o jogador ainda pode ter na mão, no monte ou marcando (o descarte é aberto)
+  function unseen(s, p) {
+    const count = {};
+    const marks = other(s.attacker) === p ? s.marks.filter((m) => !m.open) : [];
+    for (const c of [...s.players[p].hand, ...s.players[p].deck, ...marks]) count[c.id] = (count[c.id] || 0) + 1;
+    return count;
+  }
+
   function next(s) {
     if (s.phase !== 'between') fail('O lance ainda não terminou.');
     const [a, b] = s.players;
     const tied = a.goals === b.goals;
     if ((s.lance >= SETUP.lances && !tied) || s.lance >= SETUP.lances + SETUP.acrescimos) return finish(s);
-    for (const p of [0, 1]) {
-      const sentOff = s.players[p].faltas >= SETUP.faltasMax ? 1 : 0;
-      draw(s, p, SETUP.compraPorLance - sentOff + (s.last.by === p ? s.last.extra : 0));
-    }
+    for (const p of [0, 1])
+      draw(s, p, (s.last.lost === p ? 0 : SETUP.compraPorLance) + (s.last.extra[0] === p ? s.last.extra[1] : 0));
     s.lance++;
-    s.phase = 'open';
+    s.phase = 'mark';
     if (s.lance === SETUP.lances / 2 + 1) {
       for (const p of [0, 1]) draw(s, p, Math.max(0, SETUP.maoInicial - s.players[p].hand.length));
-      s.marker = 2;
+      s.ball = { z: 2, l: 1 };
       s.attacker = other(s.starter);
-      s.boost = null;
-      s.held = false;
+      s.stale = 0;
       log(s, `Segundo tempo: a saída é do ${s.players[s.attacker].name}. Quem tinha menos de 5 cartas completa a mão.`);
     }
     if (s.lance === SETUP.lances + 1) log(s, 'Acréscimos: quem fizer o próximo gol vence.');
+    s.from = attackZone(s);
   }
 
   function finish(s) {
@@ -367,8 +405,8 @@
   }
 
   root.VPF.engine = {
-    createGame, open, cover, giveUp, foul, offside, hold, clearBall, useAction, burnCard, buy, next,
-    toAct, attackZone, zoneOf, targetZone, playLegal, playable, canFoul, canOffside, canHold, canUseAction, canShop,
-    cardPoints, bonuses, duelTotal, preview, offers, liveCards, minute,
+    createGame, mark, move, stop, foul, letGo, shoot, aim, keep, useAction, burnCard, buy, next,
+    toAct, zoneOf, attackZone, maxMarks, markable, markAt, targets, targetsOf, wouldStall, canFoul, shotInfo, shotInfoAt, coverCount,
+    peekable, canUseAction, canShop, offers, liveCards, unseen, minute, same, dirOf,
   };
 })(globalThis);

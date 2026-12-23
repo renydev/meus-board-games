@@ -71,38 +71,35 @@ body:not(.em-jogo) :is(.placar, .rival, .base, .lado) { visibility: hidden; }
 .leque { display: flex; min-height: 31px; }
 .leque i { width: 22px; height: 31px; margin-right: -7px; }
 .verso { display: block; border-radius: 4px; border: 2px solid #fff; background: repeating-linear-gradient(45deg, var(--tinta) 0 5px, #2a5480 5px 10px); }
+.rival .pode { font-size: .9rem; line-height: 1.35; }
 .rival .dado { font-size: .85rem; line-height: 1.35; color: #c8d6e2; }
 
-/* Disputa: fica entre as cartas das duas mesas */
+/* Situação do lance: fica entre as cartas das duas mesas */
 .base { position: fixed; inset: auto 0 0; z-index: 2; padding: 0 20px 8px; color: #fff; transition: right .35s cubic-bezier(.3, .8, .3, 1); }
-.duel { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; width: 250px; padding-bottom: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; align-items: start; text-shadow: 0 1px 6px #000, 0 0 2px #000; }
-.resultado { grid-column: 1 / -1; order: -2; text-align: center; }
-.cabo { grid-column: 1 / -1; order: -1; }
-.lado-duelo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.lado-duelo.deles { align-items: flex-end; }
-.lidas { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
-.bonus { font-size: .8rem; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--tinta); text-shadow: none; }
-.resultado .conta { font: 700 2.7rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.conta b { display: inline-block; } .conta .frente { color: var(--torcida); animation: pulo .4s ease-out; }
-.resultado p { margin: 2px 0 0; }
-.cabo { height: 12px; border-radius: 6px; overflow: hidden; background: #e2562a; display: flex; box-shadow: 0 0 0 2px var(--tinta); }
-.cabo i { background: var(--torcida); border-right: 4px solid #fff; transition: width .5s cubic-bezier(.3, 1.5, .5, 1); }
-.cabo.parado { display: none; }
-.duel { transition: opacity .25s; } .no-gol .duel { opacity: 0; }
+.duel { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; width: 250px; margin: 0; padding-bottom: 10px; text-align: center; text-shadow: 0 1px 6px #000, 0 0 2px #000; }
+.no-gol .duel { opacity: 0; }
+
+/* Casas do campo */
+.campo { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+body:not(.em-jogo) .campo { visibility: hidden; }
+.casa { position: absolute; translate: -50% -50%; display: grid; align-content: end; justify-items: center; padding: 0 2px 4px; border: 0; border-radius: 8px; background: none; color: #fff; font: 700 1.1rem/1.05 var(--display); text-align: center; text-shadow: 0 1px 4px #000, 0 0 2px #000; }
+.casa[hidden] { display: none; }
+.casa:disabled { color: #fff; }
+.casa:not(:disabled) { pointer-events: auto; background: rgb(255 255 255 / .1); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .55); }
+.casa.alvo:not(:disabled) { background: rgb(255 203 46 / .28); box-shadow: inset 0 0 0 3px var(--torcida); }
+.casa:not(:disabled):hover { background: rgb(255 203 46 / .5); }
+.casa.livre, .casa.alvo { font-size: 1.5rem; }
+.casa.marcada { color: #cfe6ff; font-size: 1.15rem; }
+.casa.marcada.alvo { font-size: 1.7rem; color: #fff; }
+.casa.posta:not(:disabled) { font-size: 1.15rem; align-content: center; background: rgb(28 95 168 / .78); box-shadow: inset 0 0 0 3px #fff; text-shadow: none; }
+.casa:focus-visible { outline-color: var(--torcida); }
 
 /* Vez do jogador */
-.vez { max-width: 1060px; margin: 0 auto; padding: 10px 16px; border-radius: 10px; background: rgb(13 26 42 / .88); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; min-height: 106px; }
+.vez { max-width: 1060px; margin: 0 auto; padding: 10px 16px; border-radius: 10px; background: rgb(13 26 42 / .88); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; min-height: 64px; }
 .base .quiet { border-color: rgb(255 255 255 / .45); } .base .quiet:hover { background: rgb(255 255 255 / .12); }
 .base .primary { color: var(--tinta); } .base .primary:disabled { color: #b4c3d0; border-color: rgb(255 255 255 / .3); }
-.vez p { margin: 0; font-size: 1.05rem; grid-column: 1 / -1; min-height: 1.45em; }
-.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; grid-column: 2; }
-.plays { display: flex; gap: 8px; flex-wrap: wrap; }
-.jogada { text-align: left; background: rgb(255 255 255 / .1); color: #fff; border: 1px solid rgb(255 255 255 / .28); border-radius: 6px; padding: 5px 12px; line-height: 1.25; }
-.jogada b { display: block; font: 700 1.05rem/1.2 var(--display); }
-.jogada span { font-size: .8rem; }
-.jogada[aria-pressed="true"] { background: var(--torcida); color: var(--tinta); border-color: var(--torcida); }
-.jogada:hover:not(:disabled) { border-color: #fff; }
-.jogada:disabled { background: transparent; opacity: .6; }
+.vez p { margin: 0; font-size: 1.05rem; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
 /* Mão */
 .hand { display: flex; justify-content: safe center; gap: 10px; padding: 20px 4px 6px; min-height: 184px; overflow-x: auto; overflow-y: hidden; }
@@ -114,18 +111,16 @@ body:not(.em-jogo) :is(.placar, .rival, .base, .lado) { visibility: hidden; }
 .carta:hover:not(:disabled) { transform: translateY(-5px); }
 .carta[aria-pressed="true"] { transform: translateY(-13px) rotate(-1.5deg); box-shadow: 0 0 0 4px var(--torcida), 0 10px 18px rgb(0 0 0 / .5); }
 .carta .nome { font: 700 1.05rem/1.1 var(--display); }
-.carta .valores { display: flex; gap: 12px; margin-top: auto; }
-.valor { display: flex; flex-direction: column; font-size: .78rem; line-height: 1.2; }
-.valor b { font: 700 2.2rem/1 var(--display); }
-
-.valor.inativo { opacity: .5; } .valor.inativo b { font-size: 1.3rem; } .carta .valores { align-items: flex-end; }
-.valor.atk { color: var(--ataque); } .valor.def { color: var(--defesa); }
+.carta.posta { opacity: .55; }
+.barra { margin-top: auto; font-size: .85rem; color: var(--defesa); } .barra b { display: block; font: 700 1.2rem/1.1 var(--display); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mapa { width: 76px; margin: 5px 0 2px; flex: none; } .carta:has(.texto) .mapa { width: 54px; margin-top: 3px; } .mapa rect { fill: #e3eaef; } .mapa rect.vai { fill: var(--torcida); stroke: var(--tinta); } .mapa circle { fill: var(--tinta); }
 .carta .texto { font-size: .78rem; line-height: 1.2; margin-top: 4px; }
 .tag { align-self: flex-start; font-size: .78rem; font-weight: 600; line-height: 1.3; padding: 1px 6px; border-radius: 4px; background: var(--torcida); color: var(--tinta); margin-top: 5px; }
 .tag.fadiga { background: var(--contusao); color: #fff; }
 .tag.usar { background: var(--tinta); color: #fff; margin-top: auto; }
 .t-jogada { --faixa: var(--grama); } .t-drible { --faixa: var(--torcida); } .t-jogador { --faixa: var(--ataque); }
-.t-acao, .t-tecnica { --faixa: var(--defesa); } .t-contusao { --faixa: var(--contusao); }
+.t-defesa { --faixa: var(--defesa); } .t-chute { --faixa: var(--ataque); } .t-acao { --faixa: var(--tinta-2); } .t-contusao { --faixa: var(--contusao); }
 .piles { margin: 0; text-align: center; color: #c8d6e2; font-size: .88rem; }
 
 /* Mercado: gaveta à direita */
@@ -172,22 +167,23 @@ fieldset label { display: block; padding: 3px 0; }
 @media (max-width: 960px) { #dlg-setup { margin-bottom: 12px; max-height: 66dvh; padding: 18px; } }
 
 /* Sem WebGL a partida segue em texto */
-.sem-3d .duel { position: static; translate: none; margin: 0 auto 10px; width: min(560px, 100%); }
-.sem-3d .lidas { position: static; width: auto; height: auto; clip-path: none; padding: 0; list-style: none; }
-.sem-3d .cena::before { content: "O estádio em 3D precisa de WebGL, que está desligado neste navegador. A partida continua em texto."; position: absolute; inset: 30% 20px auto; text-align: center; color: #fff; }
+.sem-3d .duel { position: static; translate: none; margin: 0 auto; width: auto; }
+.sem-3d .campo { inset: 130px 20px 330px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+@media (min-width: 961px) { .sem-3d .campo { left: 290px; } }
+.sem-3d .casa { position: static; translate: none; background: #2b8a4b; align-content: center; } .sem-3d .casa.bola::before { content: "⚽"; }
+.sem-3d .cena::before { content: "O estádio em 3D precisa de WebGL, que está desligado neste navegador. A partida continua em texto."; position: absolute; inset: 64px 20px auto 290px; text-align: center; color: #fff; }
 
 @media (max-height: 760px) {
-  .carta { height: 138px; } .hand { min-height: 162px; padding-top: 16px; } .valor b { font-size: 1.8rem; } .piles { display: none; }
+  .carta { height: 138px; } .hand { min-height: 162px; padding-top: 16px; } .mapa { width: 58px; margin: 3px 0 0; } .piles { display: none; }
 }
 @media (max-width: 640px) {
   .placar { grid-template-columns: 1fr; padding: 6px 10px; gap: 4px; }
   .placar h1 { display: none; } .placar nav { grid-row: 1; justify-self: stretch; justify-content: space-between; gap: 6px; } .placar .quiet { padding: 5px 9px; font-size: .88rem; }
   .score { justify-content: center; font-size: 1rem; gap: 8px; } .score small { margin-left: 2px; }
-  .rival { top: 86px; left: 8px; padding: 6px 10px; grid-template-columns: auto auto; align-items: center; } .rival .dado { display: none; } .leque { min-height: 24px; } .leque i { width: 17px; height: 24px; }
-  .base { padding: 0 8px 6px; } .duel { position: relative; bottom: auto; left: auto; translate: none; width: 100%; grid-template-columns: 1fr 150px 1fr; align-items: center; }
-  .resultado { grid-column: 2; order: 0; } .lado-duelo:not(.deles) { grid-column: 1; grid-row: 1; } .lado-duelo.deles { grid-column: 3; grid-row: 1; } .resultado { grid-row: 1; } .resultado .conta { font-size: 2rem; } .cabo { height: 8px; } .bonus { font-size: .72rem; }
+  .rival { top: 86px; left: 8px; padding: 6px 10px; grid-template-columns: auto auto; align-items: center; } .rival .dado { display: none; } .rival { max-width: calc(100vw - 16px); } .rival .pode { grid-column: 1 / -1; font-size: .78rem; } .casa.livre, .casa.alvo { font-size: 1.2rem; } .carta .mapa { width: 58px; } .barra b { font-size: .98rem; } .tag { margin-top: 2px; } .carta { padding-bottom: 4px; } .casa.posta:not(:disabled), .casa.marcada { font-size: .74rem; } .casa.marcada.alvo { font-size: 1.3rem; } .leque { min-height: 24px; } .leque i { width: 17px; height: 24px; }
+  .base { padding: 0 8px 6px; } .duel { font-size: .9rem; }
   .hand { justify-content: safe start; } .carta { width: 106px; height: 146px; }
-  .vez { grid-template-columns: 1fr; padding: 8px 10px; } .vez p { font-size: .95rem; } .plays { flex-wrap: nowrap; } .jogada { flex: 1; padding: 5px 8px; } .controls { grid-column: 1; justify-content: stretch; } .controls button { flex: 1 1 40%; padding: 9px 8px; }
+  .vez { grid-template-columns: 1fr; padding: 8px 10px; } .vez p { font-size: .95rem; } .controls { justify-content: stretch; } .controls button { flex: 1 1 40%; padding: 9px 8px; }
   .lado { top: 82px; width: 100%; } .flutua { font-size: 1.5rem; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .carta.chegou, .pulo b, .conta .frente { animation: none; } .faixa, .flutua { animation-timing-function: step-start; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .carta.chegou, .pulo b { animation: none; } .faixa, .flutua { animation-timing-function: step-start; } }
