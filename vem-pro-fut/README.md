@@ -1,14 +1,14 @@
-# Vem pro Fut: protótipo 2D
+# Vem pro Fut: protótipo
 
 Deckbuilding de futebol com cabo de guerra, jogável contra a máquina.
 
 ## Jogar
 
-Abra `index.html` no navegador. Não precisa instalar nada.
+Abra `index.html` no navegador. Não precisa instalar nada, nem internet. Sem WebGL, a partida segue em texto.
 
 ## Regras v1: disputa lance a lance
 
-A v0 (cartas viradas para baixo, comparar somas) não tinha decisão: jogar tudo era sempre o melhor. Na v1:
+A v0 (cartas viradas para baixo, comparar somas) quase não tinha decisão: era jogar cartas e ver o que acontecia. Na v1:
 
 1. **Abrir.** Quem tem a bola escolhe a jogada e joga uma ou mais cartas abertas:
    - **Passe:** avança 1 casa.
@@ -46,9 +46,21 @@ São partidas máquina × máquina: indicam equilíbrio, não diversão. Repita 
 | `src/cards.js` | Cartas, formações, jogadas e números. **Para balancear, mexa só aqui.** |
 | `src/engine.js` | Regras, sem tela |
 | `src/ai.js` | Adversário (normal e fácil). Usa só informação pública |
-| `src/ui.js`, `style.css`, `index.html` | Interface |
+| `src/world.js` | Mundo 3D: fila de animações, câmera, luz, estádio, torcida e partículas |
+| `src/match3d.js` | Jogadores, bola, cartas na mesa e a coreografia de cada desfecho |
+| `src/ui.js`, `style.css`, `index.html` | Interface sobre a cena |
+| `vendor/three.js` | Three.js r180 (MIT) num arquivo só. Gerado a partir de `tools/three-entry.mjs` |
 | `tests/` | `node --test tests/engine.test.js` |
 | `tools/simulate.js` | Simulador |
+
+## Animações
+
+O campo é uma maquete 3D em tempo real: sombreamento toon em degraus, contorno de tinta, bloom e câmera que muda de enquadramento.
+
+- **Tudo passa por `tween()`**, em `world.js`: a fila anda com o quadro da cena, na velocidade escolhida (1× ou 2×). "Pular animação" leva tudo ao fim.
+- **O motor não sabe da cena.** `ui.js` compara o estado antes e depois de cada ação e chama a coreografia: `pass`, `steal`, `shoot`, `foul`, `offside`, `hold` ou `clear`.
+- **Movimento reduzido:** se o sistema pede, as animações vão direto ao fim.
+- **Qualidade:** cai sozinha (resolução, bloom, sombra) quando a máquina não acompanha.
 
 ## Fora deste protótipo
 

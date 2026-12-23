@@ -1,4 +1,4 @@
-/* Mesa de futebol de botão: campo verde vivo, botões com anéis, cartas brancas. */
+/* Painéis sobre a cena 3D: noite de estádio, cartas brancas, amarelo da torcida. */
 :root {
   --tinta: #14283c;
   --tinta-2: #4d6175;
@@ -15,7 +15,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--mesa); color: var(--tinta); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; height: 100dvh; overflow: hidden; background: #101c2c; color: var(--tinta); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
 h1, h2 { font-family: var(--display); font-stretch: condensed; margin: 0; line-height: 1.1; }
 h2 { font-size: 1.25rem; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -29,76 +29,90 @@ button:disabled { cursor: not-allowed; }
 .quiet { background: transparent; }
 .quiet:hover { background: rgb(20 40 60 / .08); }
 
+/* Cena */
+.cena { position: fixed; inset: 0; }
+.cena canvas { display: block; }
+.cena::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 100% at 50% 42%, transparent 55%, rgb(5 12 22 / .55)); }
+.em-jogo .cena::after { background: radial-gradient(120% 100% at 50% 42%, transparent 55%, rgb(5 12 22 / .55)), linear-gradient(transparent 62%, rgb(8 17 29 / .82) 84%); }
+body:not(.em-jogo) :is(.placar, .rival, .base, .lado) { visibility: hidden; }
+
+/* Avisos: faixa que abre do centro e números que sobem */
+.avisos { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+.faixa { position: absolute; inset: 9% 0 auto; padding: 14px 20px 18px; text-align: center; color: #fff; background: linear-gradient(90deg, transparent, rgb(8 17 29 / .92) 24% 76%, transparent); animation: faixa calc(2s / var(--ritmo, 1)) both; }
+.faixa strong { display: block; font: 700 clamp(2.6rem, 7vw, 5rem)/1 var(--display); color: var(--torcida); }
+.faixa.deles strong { color: #ff8258; }
+.faixa span { font-size: 1.2rem; }
+@keyframes faixa { 0% { opacity: 0; clip-path: inset(0 50%); } 14%, 82% { opacity: 1; clip-path: inset(0); } 100% { opacity: 0; clip-path: inset(0); } }
+.flutua { position: absolute; white-space: nowrap; font: 700 1.9rem/1 var(--display); color: #fff; text-shadow: 0 2px 10px #000, 0 0 3px #000; translate: -50% -50%; animation: flutua calc(1.35s / var(--ritmo, 1)) ease-out both; }
+.flutua.torce { color: var(--torcida); } .flutua.defesa { color: #8fcbff; }
+@keyframes flutua { 0% { opacity: 0; transform: translateY(14px) scale(.8); } 14% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-60px); } }
+
 /* Placar */
-.placar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 8px 20px; background: var(--tinta); color: #fff; }
+.placar { position: fixed; inset: 0 0 auto; z-index: 4; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 8px 20px; background: rgb(13 26 42 / .88); color: #fff; }
 .placar h1 { font-size: 1.5rem; }
 .placar nav { justify-self: end; display: flex; gap: 8px; }
 .placar .quiet { border-color: rgb(255 255 255 / .4); padding: 5px 12px; }
 .placar .quiet:hover { background: rgb(255 255 255 / .12); }
-.placar :focus-visible { outline-color: var(--torcida); }
+.placar .chama { background: var(--torcida); color: var(--tinta); border-color: var(--torcida); }
+.placar .chama:hover { background: #ffd95f; }
+.placar :focus-visible, .base :focus-visible { outline-color: var(--torcida); }
 .score { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-size: 1.1rem; }
 .score b { font-size: 1.9rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.score.pulo b { animation: pulo .5s ease-out; }
+@keyframes pulo { 0% { transform: scale(1); } 35% { transform: scale(1.6); color: var(--torcida); } 100% { transform: scale(1); } }
 .score small { font-family: "Segoe UI", system-ui, sans-serif; font-size: .85rem; opacity: .85; margin-left: 8px; }
 .botao { display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: var(--c1); border: 4px solid var(--c2); box-shadow: 0 0 0 1px rgb(120 140 160 / .8); flex: none; }
-
-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; max-width: 1360px; margin: 0 auto; padding: 12px 20px 24px; }
-.mesa { display: grid; gap: 10px; align-content: start; min-width: 0; }
-
-/* Adversário */
-.rival { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 34px; }
-.rival strong { font-family: var(--display); font-size: 1.1rem; }
-.leque { display: flex; }
-.leque i { width: 22px; height: 31px; margin-right: -7px; }
-.verso { display: block; border-radius: 4px; border: 2px solid #fff; background: repeating-linear-gradient(45deg, var(--tinta) 0 5px, #234461 5px 10px); box-shadow: 0 0 0 1px var(--linha); }
-.dado { color: var(--tinta-2); }
-
-/* Campo */
-.campo svg { display: block; width: 100%; height: auto; max-height: 32vh; border-radius: 10px; background: var(--grama); }
-.zona-nome { font: 600 15px "Segoe UI", system-ui, sans-serif; fill: rgb(255 255 255 / .85); text-anchor: middle; }
-.peca, #ball { transition: transform .6s cubic-bezier(.3, .8, .3, 1); }
-#ball.gol { transition-duration: .9s; }
-
-.campo { position: relative; }
-.alvo { fill: none; stroke: var(--torcida); stroke-width: 5; stroke-dasharray: 12 9; stroke-linecap: round; }
-.alvo-fim { fill: var(--torcida); stroke: var(--tinta); stroke-width: 2; }
-.shout { position: absolute; inset: 0; display: grid; place-items: center; font: 700 clamp(3rem, 11vw, 8rem)/1 var(--display); color: var(--torcida); -webkit-text-stroke: 3px var(--tinta); paint-order: stroke fill; pointer-events: none; opacity: 0; }
-.shout.on { animation: grito 2s ease-out; }
-@keyframes grito { 0% { opacity: 0; transform: scale(.4); } 15% { opacity: 1; transform: scale(1.12); } 25%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
 .cartao { display: inline-block; width: 11px; height: 16px; border-radius: 2px; background: #ffcb2e; box-shadow: 0 0 0 1px var(--tinta); margin-left: 4px; }
 .cartao.vermelho { background: #c4202b; }
 
-/* Disputa */
-.duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px 16px; align-items: center; min-height: 128px; }
-.lado-duelo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.lado-duelo:first-child { justify-content: flex-end; }
-.mini { width: 74px; height: 80px; padding: 6px; background: var(--papel); border-radius: 5px; border-top: 5px solid var(--faixa); box-shadow: 0 0 0 1px var(--linha); font-size: .75rem; line-height: 1.15; display: flex; flex-direction: column; justify-content: space-between; }
-.mini b { font: 700 1.5rem/1 var(--display); }
-.bonus { font-size: .82rem; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: var(--tinta); color: #fff; }
-.resultado { text-align: center; min-width: 200px; }
-.resultado .conta { font: 700 2.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.resultado p { margin: 4px 0 0; }
-.cabo { grid-column: 1 / -1; height: 12px; border-radius: 6px; overflow: hidden; background: var(--ataque); display: flex; box-shadow: 0 0 0 1px var(--tinta); }
-.cabo i { background: var(--defesa); border-right: 4px solid #fff; transition: width .4s cubic-bezier(.3, .8, .3, 1); }
-.cabo.parado { background: var(--linha); box-shadow: none; } .cabo.parado i { background: var(--linha); }
+/* Adversário */
+.rival { position: fixed; top: 64px; left: 20px; z-index: 3; max-width: 250px; padding: 10px 14px; border-radius: 8px; background: rgb(13 26 42 / .86); color: #fff; display: grid; gap: 6px; }
+.rival strong { font-family: var(--display); font-size: 1.1rem; line-height: 1; }
+.leque { display: flex; min-height: 31px; }
+.leque i { width: 22px; height: 31px; margin-right: -7px; }
+.verso { display: block; border-radius: 4px; border: 2px solid #fff; background: repeating-linear-gradient(45deg, var(--tinta) 0 5px, #2a5480 5px 10px); }
+.rival .dado { font-size: .85rem; line-height: 1.35; color: #c8d6e2; }
+
+/* Disputa: fica entre as cartas das duas mesas */
+.base { position: fixed; inset: auto 0 0; z-index: 2; padding: 0 20px 8px; color: #fff; transition: right .35s cubic-bezier(.3, .8, .3, 1); }
+.duel { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; width: 250px; padding-bottom: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; align-items: start; text-shadow: 0 1px 6px #000, 0 0 2px #000; }
+.resultado { grid-column: 1 / -1; order: -2; text-align: center; }
+.cabo { grid-column: 1 / -1; order: -1; }
+.lado-duelo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.lado-duelo.deles { align-items: flex-end; }
+.lidas { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.bonus { font-size: .8rem; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--tinta); text-shadow: none; }
+.resultado .conta { font: 700 2.7rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.conta b { display: inline-block; } .conta .frente { color: var(--torcida); animation: pulo .4s ease-out; }
+.resultado p { margin: 2px 0 0; }
+.cabo { height: 12px; border-radius: 6px; overflow: hidden; background: #e2562a; display: flex; box-shadow: 0 0 0 2px var(--tinta); }
+.cabo i { background: var(--torcida); border-right: 4px solid #fff; transition: width .5s cubic-bezier(.3, 1.5, .5, 1); }
+.cabo.parado { display: none; }
+.duel { transition: opacity .25s; } .no-gol .duel { opacity: 0; }
 
 /* Vez do jogador */
-.vez { border-top: 1px solid var(--linha); padding-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; min-height: 96px; }
+.vez { max-width: 1060px; margin: 0 auto; padding: 10px 16px; border-radius: 10px; background: rgb(13 26 42 / .88); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; min-height: 106px; }
+.base .quiet { border-color: rgb(255 255 255 / .45); } .base .quiet:hover { background: rgb(255 255 255 / .12); }
+.base .primary { color: var(--tinta); } .base .primary:disabled { color: #b4c3d0; border-color: rgb(255 255 255 / .3); }
 .vez p { margin: 0; font-size: 1.05rem; grid-column: 1 / -1; min-height: 1.45em; }
 .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; grid-column: 2; }
 .plays { display: flex; gap: 8px; flex-wrap: wrap; }
-.jogada { text-align: left; background: var(--papel); border: 1px solid var(--linha); border-radius: 6px; padding: 5px 12px; line-height: 1.25; }
+.jogada { text-align: left; background: rgb(255 255 255 / .1); color: #fff; border: 1px solid rgb(255 255 255 / .28); border-radius: 6px; padding: 5px 12px; line-height: 1.25; }
 .jogada b { display: block; font: 700 1.05rem/1.2 var(--display); }
-.jogada span { font-size: .8rem; color: var(--tinta-2); }
-.jogada[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--tinta); border-color: var(--tinta); }
-.jogada:hover:not(:disabled) { border-color: var(--tinta); }
+.jogada span { font-size: .8rem; }
+.jogada[aria-pressed="true"] { background: var(--torcida); color: var(--tinta); border-color: var(--torcida); }
+.jogada:hover:not(:disabled) { border-color: #fff; }
 .jogada:disabled { background: transparent; opacity: .6; }
 
 /* Mão */
-.hand { display: flex; justify-content: safe center; gap: 10px; padding: 14px 4px 6px; min-height: 184px; overflow-x: auto; }
-.carta { --faixa: var(--tinta-2); position: relative; width: 118px; height: 164px; flex: none; text-align: left; background: var(--papel); border: 0; border-top: 9px solid var(--faixa); border-radius: 8px; box-shadow: 0 0 0 1px var(--linha), 0 3px 0 var(--linha); padding: 8px 10px; display: flex; flex-direction: column; transition: transform .12s; }
+.hand { display: flex; justify-content: safe center; gap: 10px; padding: 20px 4px 6px; min-height: 184px; overflow-x: auto; overflow-y: hidden; }
+.hand.vazia::after { content: "Você está sem cartas."; align-self: center; }
+.carta { --faixa: var(--tinta-2); position: relative; width: 118px; height: 158px; flex: none; text-align: left; background: var(--papel); color: var(--tinta); border: 0; border-top: 9px solid var(--faixa); border-radius: 8px; box-shadow: 0 0 0 1px var(--linha), 0 3px 0 var(--linha); padding: 8px 10px; display: flex; flex-direction: column; transition: transform .18s cubic-bezier(.3, 1.6, .5, 1), box-shadow .18s; }
+.carta.chegou { animation: chegou calc(.5s / var(--ritmo, 1)) cubic-bezier(.3, .9, .3, 1) both; animation-delay: calc(var(--ordem) * 80ms / var(--ritmo, 1)); }
+@keyframes chegou { from { opacity: 0; transform: translate(-38vw, 70px) rotate(-24deg) rotateY(160deg); } 40% { opacity: 1; } }
 .carta:disabled { background: #eef3f6; color: var(--tinta-2); }
 .carta:hover:not(:disabled) { transform: translateY(-5px); }
-.carta[aria-pressed="true"] { transform: translateY(-12px); box-shadow: 0 0 0 3px var(--tinta), 0 6px 0 var(--linha); }
+.carta[aria-pressed="true"] { transform: translateY(-13px) rotate(-1.5deg); box-shadow: 0 0 0 4px var(--torcida), 0 10px 18px rgb(0 0 0 / .5); }
 .carta .nome { font: 700 1.05rem/1.1 var(--display); }
 .carta .valores { display: flex; gap: 12px; margin-top: auto; }
 .valor { display: flex; flex-direction: column; font-size: .78rem; line-height: 1.2; }
@@ -106,16 +120,18 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; ma
 
 .valor.inativo { opacity: .5; } .valor.inativo b { font-size: 1.3rem; } .carta .valores { align-items: flex-end; }
 .valor.atk { color: var(--ataque); } .valor.def { color: var(--defesa); }
-.carta .texto { font-size: .82rem; line-height: 1.25; margin-top: 6px; }
+.carta .texto { font-size: .78rem; line-height: 1.2; margin-top: 4px; }
 .tag { align-self: flex-start; font-size: .78rem; font-weight: 600; line-height: 1.3; padding: 1px 6px; border-radius: 4px; background: var(--torcida); color: var(--tinta); margin-top: 5px; }
 .tag.fadiga { background: var(--contusao); color: #fff; }
 .tag.usar { background: var(--tinta); color: #fff; margin-top: auto; }
 .t-jogada { --faixa: var(--grama); } .t-drible { --faixa: var(--torcida); } .t-jogador { --faixa: var(--ataque); }
 .t-acao, .t-tecnica { --faixa: var(--defesa); } .t-contusao { --faixa: var(--contusao); }
-.piles { margin: 0; text-align: center; color: var(--tinta-2); }
+.piles { margin: 0; text-align: center; color: #c8d6e2; font-size: .88rem; }
 
-/* Mercado */
-.lado { display: grid; gap: 18px; align-content: start; }
+/* Mercado: gaveta à direita */
+.lado { position: fixed; top: 52px; right: 0; bottom: 0; z-index: 3; width: 330px; overflow-y: auto; padding: 14px 16px; background: var(--mesa); display: grid; gap: 18px; align-content: start; transform: translateX(105%); transition: transform .35s cubic-bezier(.3, .8, .3, 1); }
+.com-mercado .lado { transform: none; }
+@media (min-width: 961px) { .com-mercado .base { right: 330px; } }
 .lado-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .wallet { background: var(--torcida); border-radius: 6px; padding: 2px 10px; font-weight: 700; }
 .grupo { margin: 10px 0 4px; color: var(--tinta-2); font-size: .85rem; }
@@ -149,15 +165,29 @@ fieldset label { display: block; padding: 3px 0; }
 #end-body table { width: 100%; border-collapse: collapse; margin: 12px 0 18px; }
 #end-body td { padding: 5px 0; border-bottom: 1px solid var(--linha); } #end-body td:last-child { text-align: right; font-weight: 600; }
 
-@media (max-width: 960px) {
-  main { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 24px; }
+/* Escolha do time: painel à esquerda, com os times em campo ao lado */
+#dlg-setup { background: rgb(238 243 246 / .96); }
+#dlg-setup::backdrop { background: transparent; }
+@media (min-width: 961px) { #dlg-setup { margin: auto auto auto 32px; width: 460px; } }
+@media (max-width: 960px) { #dlg-setup { margin-bottom: 12px; max-height: 66dvh; padding: 18px; } }
+
+/* Sem WebGL a partida segue em texto */
+.sem-3d .duel { position: static; translate: none; margin: 0 auto 10px; width: min(560px, 100%); }
+.sem-3d .lidas { position: static; width: auto; height: auto; clip-path: none; padding: 0; list-style: none; }
+.sem-3d .cena::before { content: "O estádio em 3D precisa de WebGL, que está desligado neste navegador. A partida continua em texto."; position: absolute; inset: 30% 20px auto; text-align: center; color: #fff; }
+
+@media (max-height: 760px) {
+  .carta { height: 138px; } .hand { min-height: 162px; padding-top: 16px; } .valor b { font-size: 1.8rem; } .piles { display: none; }
 }
 @media (max-width: 640px) {
-  .placar { grid-template-columns: 1fr auto; padding: 8px 12px; gap: 6px 12px; }
-  .score { grid-row: 2; grid-column: 1 / -1; justify-content: center; flex-wrap: wrap; }
-  .carta { width: 108px; }
-  .duel { gap: 4px 8px; } .resultado { min-width: 110px; font-size: .88rem; }
-  .mini { width: 56px; height: 66px; padding: 4px; font-size: .64rem; }
-  .vez { grid-template-columns: 1fr; } .controls { grid-column: 1; justify-content: stretch; } .controls button { flex: 1 1 40%; }
+  .placar { grid-template-columns: 1fr; padding: 6px 10px; gap: 4px; }
+  .placar h1 { display: none; } .placar nav { grid-row: 1; justify-self: stretch; justify-content: space-between; gap: 6px; } .placar .quiet { padding: 5px 9px; font-size: .88rem; }
+  .score { justify-content: center; font-size: 1rem; gap: 8px; } .score small { margin-left: 2px; }
+  .rival { top: 86px; left: 8px; padding: 6px 10px; grid-template-columns: auto auto; align-items: center; } .rival .dado { display: none; } .leque { min-height: 24px; } .leque i { width: 17px; height: 24px; }
+  .base { padding: 0 8px 6px; } .duel { position: relative; bottom: auto; left: auto; translate: none; width: 100%; grid-template-columns: 1fr 150px 1fr; align-items: center; }
+  .resultado { grid-column: 2; order: 0; } .lado-duelo:not(.deles) { grid-column: 1; grid-row: 1; } .lado-duelo.deles { grid-column: 3; grid-row: 1; } .resultado { grid-row: 1; } .resultado .conta { font-size: 2rem; } .cabo { height: 8px; } .bonus { font-size: .72rem; }
+  .hand { justify-content: safe start; } .carta { width: 106px; height: 146px; }
+  .vez { grid-template-columns: 1fr; padding: 8px 10px; } .vez p { font-size: .95rem; } .plays { flex-wrap: nowrap; } .jogada { flex: 1; padding: 5px 8px; } .controls { grid-column: 1; justify-content: stretch; } .controls button { flex: 1 1 40%; padding: 9px 8px; }
+  .lado { top: 82px; width: 100%; } .flutua { font-size: 1.5rem; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .shout.on { animation-timing-function: steps(1); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .carta.chegou, .pulo b, .conta .frente { animation: none; } .faixa, .flutua { animation-timing-function: step-start; } }

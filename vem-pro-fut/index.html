@@ -8,40 +8,43 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="cena" class="cena" role="img" aria-label="Estádio"></div>
+<div id="avisos" class="avisos" aria-hidden="true"></div>
+
 <header class="placar">
   <h1>Vem pro Fut</h1>
   <div id="score" class="score"></div>
   <nav>
+    <button type="button" class="quiet" id="btn-speed" aria-label="Velocidade das animações">1×</button>
+    <button type="button" class="quiet" id="btn-market" aria-controls="gaveta">Mercado</button>
     <button type="button" class="quiet" id="btn-rules">Regras</button>
     <button type="button" class="quiet" id="btn-new">Nova partida</button>
   </nav>
 </header>
 
-<main>
-  <div class="mesa">
-    <section id="rival" class="rival" aria-label="Adversário"></section>
-    <section class="campo" aria-label="Campo"><svg id="pitch" viewBox="0 0 1000 360" role="img"></svg><div id="shout" class="shout" aria-hidden="true"></div></section>
-    <section id="duel" class="duel" aria-label="Disputa"></section>
-    <section class="vez">
-      <p id="status" role="status"></p>
-      <div id="plays" class="plays"></div>
-      <div id="controls" class="controls"></div>
-    </section>
-    <section id="hand" class="hand" aria-label="Sua mão"></section>
-    <p id="piles" class="piles"></p>
-  </div>
+<section id="rival" class="rival" aria-label="Adversário"></section>
 
-  <aside class="lado">
-    <section aria-labelledby="t-market">
-      <div class="lado-topo"><h2 id="t-market">Mercado</h2><span id="wallet" class="wallet"></span></div>
-      <div id="market"></div>
-    </section>
-    <section aria-labelledby="t-log">
-      <h2 id="t-log">Lance a lance</h2>
-      <ol id="log" class="log"></ol>
-    </section>
-  </aside>
+<main class="base">
+  <section id="duel" class="duel" aria-label="Disputa"></section>
+  <section class="vez">
+    <p id="status" role="status"></p>
+    <div id="plays" class="plays"></div>
+    <div id="controls" class="controls"></div>
+  </section>
+  <section id="hand" class="hand" aria-label="Sua mão"></section>
+  <p id="piles" class="piles"></p>
 </main>
+
+<aside id="gaveta" class="lado">
+  <section aria-labelledby="t-market">
+    <div class="lado-topo"><h2 id="t-market">Mercado</h2><span id="wallet" class="wallet"></span></div>
+    <div id="market"></div>
+  </section>
+  <section aria-labelledby="t-log">
+    <h2 id="t-log">Lance a lance</h2>
+    <ol id="log" class="log"></ol>
+  </section>
+</aside>
 
 <dialog id="dlg-setup" aria-labelledby="t-setup">
   <form method="dialog" id="form-setup">
@@ -57,6 +60,7 @@
       <div id="formations"></div>
     </fieldset>
     <button type="submit" class="primary">Começar partida</button>
+    <button type="button" class="quiet" id="btn-back" hidden>Voltar à partida</button>
   </form>
 </dialog>
 
@@ -87,6 +91,9 @@
 <script src="src/cards.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/ai.js"></script>
+<script src="vendor/three.js"></script>
+<script src="src/world.js"></script>
+<script src="src/match3d.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

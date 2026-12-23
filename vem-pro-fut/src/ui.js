@@ -1,13 +1,17 @@
-/* Interface. Você é sempre o jogador 0 (ataca para a direita). */
+/* Interface sobre a cena 3D. Você é sempre o jogador 0 (ataca para a direita).
+   Toda ação passa por act(): o motor muda o estado, a cena encena a mudança e só então a vez segue. */
 (function () {
-  const { CARDS, FORMATIONS, PLAYS, SETUP, TEAMS, engine: E, ai } = globalThis.VPF;
+  const { CARDS, FORMATIONS, PLAYS, SETUP, TEAMS, engine: E, ai, world: W, Match } = globalThis.VPF;
   const $ = (id) => document.getElementById(id);
   const YOU = 0, AI = 1;
-  const THINK_MS = 1000, AUTO_MS = 2000;
+  const THINK_MS = 550, AUTO_MS = 1100;
 
   let s = null, teams = [], level = 'normal';
   let selected = new Set(), play = null;
   let shopped = false, startedAt = 0, endedAt = 0, timer = null;
+  let busy = false, playing = Promise.resolve(), round = 0; // round: descarta animações de uma partida anterior
+  let shown = [0, 0];                                      // gols já mostrados: o placar só muda quando a bola entra
+  let market = false;                                      // gaveta do Mercado aberta pelo jogador
 
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const signed = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -16,57 +20,55 @@
   const yourTurn = () => E.toAct(s) === YOU;
   const picked = () => s.players[YOU].hand.filter((c) => selected.has(c.uid)).map((c) => c.uid);
 
-  /* Campo */
-  const FIELD = { x: 40, w: 184 };
+  /* Cena */
   const PLACES = ['sua área', 'sua defesa', 'meio-campo', 'ataque', 'área do rival'];
   const UNTIL = ['a sua área', 'a sua defesa', 'o meio-campo', 'o seu ataque', 'a área do rival'];
-  const ballX = (m) => (m < 0 ? 24 : m > 4 ? 976 : FIELD.x + FIELD.w * (m + 0.5));
-
-  function buildPitch() {
-    const x = FIELD.x;
-    const line = 'fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3"';
-    let g = '';
-    for (const i of [1, 3]) g += `<rect x="${x + i * FIELD.w}" y="0" width="${FIELD.w}" height="360" fill="#268043"/>`;
-    g += `<rect x="${x}" y="14" width="920" height="332" ${line}/>
-      <path d="M500 14V316M500 341V346" ${line}/><circle cx="500" cy="180" r="58" ${line}/>
-      <rect x="${x}" y="80" width="130" height="200" ${line}/><rect x="830" y="80" width="130" height="200" ${line}/>
-      <rect x="8" y="130" width="32" height="100" fill="#fff" fill-opacity=".35" stroke="#fff" stroke-width="3"/>
-      <rect x="960" y="130" width="32" height="100" fill="#fff" fill-opacity=".35" stroke="#fff" stroke-width="3"/>`;
-    ['Sua área', 'Sua defesa', 'Meio-campo', 'Ataque', 'Área rival'].forEach((n, i) => {
-      g += `<text class="zona-nome" x="${ballX(i)}" y="337">${n}</text>`;
-    });
-    for (const p of [0, 1]) for (let i = 0; i < 11; i++)
-      g += `<g class="peca" id="p${p}-${i}"><circle r="15" fill="${teams[p].cor2}" stroke="#14283c" stroke-width="1.5"/><circle r="9" fill="${teams[p].cor}"/></g>`;
-    g += '<g id="target"></g><g id="ball"><circle r="12" fill="#fff" stroke="#14283c" stroke-width="2.5"/><path d="M0-5L5-1L3 5H-3L-5-1Z" fill="#14283c"/></g>';
-    $('pitch').innerHTML = g;
+  let world = null, match = null;
+  try {
+    world = new W.World($('cena'));
+    match = new Match(world);
+    globalThis.VPF.cena = { world, match }; // para inspecionar no console
+  } catch (err) {
+    console.error(err);
+    document.body.classList.add('sem-3d');
   }
 
-  function renderPitch() {
-    const scored = s.phase === 'between' && s.last.outcome === 'gol';
-    const shift = (s.marker - 2) * 45;
-    for (const p of [0, 1]) {
-      const spots = [[62, 0.5]];
-      FORMATIONS[s.players[p].formation].linhas.forEach((n, l) => {
-        for (let i = 0; i < n; i++) spots.push([[185, 345, 560][l], (i + 1) / (n + 1)]);
-      });
-      spots.forEach(([x, y], i) => {
-        $(`p${p}-${i}`).style.transform = `translate(${(p === 0 ? x : 1000 - x) + (i ? shift : 0)}px, ${24 + y * 290}px)`;
-      });
-    }
-    const at = scored ? (s.last.by === YOU ? 5 : -1) : s.marker;
-    $('ball').style.transform = `translate(${ballX(at)}px, 180px)`;
+  const viewOf = () => ({
+    marker: s.marker, attacker: s.attacker, lance: s.lance,
+    forms: s.players.map((p) => p.formation), off: s.players.map((p) => p.faltas >= SETUP.faltasMax),
+    center: s.marker === 2 && (s.lance === 1 || s.lance === SETUP.lances / 2 + 1 || s.last?.outcome === 'gol'),
+  });
 
-    // Seta: para onde a bola vai se o ataque vencer
-    const type = s.duel?.type ?? (s.phase === 'open' && yourTurn() ? play : null);
-    let arrow = '';
-    if (type) {
-      const dir = s.attacker === YOU ? 1 : -1;
-      const to = PLAYS[type].gol ? (dir > 0 ? 5 : -1) : s.marker + dir * PLAYS[type].casas;
-      const x1 = ballX(s.marker), x2 = ballX(to), h = PLAYS[type].casas === 2 ? 70 : 128;
-      arrow = `<path class="alvo" d="M${x1} 180Q${(x1 + x2) / 2} ${h} ${x2} 180"/><path class="alvo-fim" transform="translate(${x2} 180) scale(${dir} 1)" d="M-4-13L16 0L-4 13Z"/>`;
+  // A câmera enquadra só o pedaço da tela que os painéis deixam livre
+  function fit() {
+    if (!world) return;
+    const w = innerWidth, h = innerHeight, dlg = $('dlg-setup');
+    if (dlg.open) {
+      const r = dlg.getBoundingClientRect();
+      return world.setFree(w > 960 ? { x: r.right, y: 0, w: w - r.right, h } : { x: 0, y: 0, w, h });
     }
-    $('target').innerHTML = arrow;
-    $('pitch').setAttribute('aria-label', `Bola: ${PLACES[s.marker]}. Posse do ${s.players[s.attacker].name}.`);
+    const top = document.querySelector('.placar').offsetHeight, side = w > 960 && document.body.classList.contains('com-mercado') ? $('gaveta').offsetWidth : 0;
+    world.setFree({ x: 0, y: top, w: w - side, h: Math.max(140, document.querySelector('.base').getBoundingClientRect().top - top) });
+  }
+  addEventListener('resize', fit);
+  new ResizeObserver(fit).observe(document.querySelector('.base'));
+
+  /* Avisos sobre a cena */
+  function notice(cls, html, style = '') {
+    if (W.clock.skipping) return;
+    const el = document.createElement('div');
+    el.className = cls;
+    el.style.cssText = style;
+    el.innerHTML = html;
+    el.addEventListener('animationend', () => el.remove());
+    $('avisos').append(el);
+  }
+  const banner = (title, sub = '', cls = '') => notice(`faixa ${cls}`, `<strong>${title}</strong>${sub ? `<span>${sub}</span>` : ''}`);
+  function float(text, at, cls = '') {
+    if (!world) return;
+    const p = world.project(at.clone().setY(at.y + 1));
+    const x = Math.min(innerWidth - 90, Math.max(90, p.x));
+    notice(`flutua ${cls}`, text, `left:${x}px;top:${p.y}px`);
   }
 
   /* Cartas */
@@ -93,15 +95,34 @@
       ${d.acao ? '' : `<span class="valores">${value('atk', 'Ataque')}${value('def', 'Defesa')}</span>`}`;
   }
 
+  const slots = new Map(); // uid -> botão: o mesmo elemento fica na tela para as transições funcionarem
   function renderHand() {
-    const burning = s.pendingBurn === YOU;
-    $('hand').innerHTML = s.players[YOU].hand.map((c) => {
+    const burning = s.pendingBurn === YOU, box = $('hand'), hand = s.players[YOU].hand;
+    for (const [uid, el] of slots) if (!hand.some((c) => c.uid === uid)) { el.remove(); slots.delete(uid); }
+    let fresh = 0;
+    hand.forEach((c, i) => {
+      let el = slots.get(c.uid);
+      if (!el) {
+        el = document.createElement('button');
+        el.type = 'button';
+        el.dataset.uid = c.uid;
+        el.className = `carta t-${CARDS[c.id].tipo} chegou`;
+        el.style.setProperty('--ordem', fresh++);
+        el.addEventListener('animationend', () => el.classList.remove('chegou'));
+        slots.set(c.uid, el);
+      }
       const flag = !burning && c.id === 'impedimento' && E.canOffside(s, YOU);
       const action = !burning && (E.canUseAction(s, YOU, c) || flag);
-      const ok = burning || action || (yourTurn() && E.playable(c));
+      const ok = !busy && (burning || action || (yourTurn() && E.playable(c)));
       const label = burning ? '<span class="tag fadiga">Queimar</span>' : action ? '<span class="tag usar">Usar agora</span>' : '';
-      return `<button type="button" class="carta t-${CARDS[c.id].tipo}" data-key="c${c.uid}" data-uid="${c.uid}" ${ok && !burning && !action ? `aria-pressed="${selected.has(c.uid)}"` : ''} ${ok ? '' : 'disabled'}>${cardFace(c)}${label}</button>`;
-    }).join('') || '<p class="vazio">Você está sem cartas.</p>';
+      const html = cardFace(c) + label;
+      if (el.lastHtml !== html) el.innerHTML = el.lastHtml = html;
+      el.disabled = !ok;
+      if (ok && !burning && !action) el.setAttribute('aria-pressed', selected.has(c.uid));
+      else el.removeAttribute('aria-pressed');
+      if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null);
+    });
+    box.classList.toggle('vazia', !hand.length);
     const me = s.players[YOU];
     $('piles').textContent = `${me.formation}: ${FORMATIONS[me.formation].texto} Monte: ${me.deck.length}. Descarte: ${me.discard.length + me.inPlay.length}. Queimadas: ${me.burned.length}.`;
   }
@@ -122,20 +143,19 @@
 
   function renderDuel() {
     const v = s.duel ?? (s.phase === 'open' ? null : s.last);
-    const side = (p) => {
-      if (!v?.totals) return '';
-      const mini = v.cards[p].map((c, i) => `<div class="mini t-${CARDS[c.id].tipo}"><span>${CARDS[c.id].nome}</span><b>${v.values[p][i]}</b></div>`).join('');
-      return mini + v.bonuses[p].map((b) => `<span class="bonus">${signed(b.n)} ${b.label}</span>`).join('');
-    };
+    // As cartas estão na mesa 3D; aqui ficam em texto para leitor de tela (e para quem está sem 3D)
+    const side = (p) => (!v?.totals ? '' :
+      `<ul class="lidas">${v.cards[p].map((c, i) => `<li>${CARDS[c.id].nome}: ${v.values[p][i]}</li>`).join('')}</ul>` +
+      v.bonuses[p].map((b) => `<span class="bonus">${signed(b.n)} ${b.label}</span>`).join(''));
     let mid, share = 50;
     if (v?.totals) {
       const [a, b] = v.totals.map((n) => Math.max(0, n));
       share = a + b ? Math.min(94, Math.max(6, (100 * a) / (a + b))) : 50;
       const name = PLAYS[v.type].nome;
-      mid = `<div class="conta">${num(v.totals[0])} × ${num(v.totals[1])}</div><p>${s.duel ? `${name} ${s.attacker === YOU ? 'seu' : 'do rival'}` : `<strong>${outcomeText()}</strong>`}</p>`;
+      mid = `<div class="conta"><b class="${v.totals[0] > v.totals[1] ? 'frente' : ''}">${num(v.totals[0])}</b> × <b class="${v.totals[1] > v.totals[0] ? 'frente' : ''}">${num(v.totals[1])}</b></div><p>${s.duel ? `${name} ${s.attacker === YOU ? 'seu' : 'do rival'}` : `<strong>${outcomeText()}</strong>`}</p>`;
     } else if (s.phase === 'between' || s.phase === 'over') mid = `<p><strong>${outcomeText()}</strong></p>`;
     else mid = `<p class="dado">Bola com ${s.attacker === YOU ? 'você' : s.players[AI].name}: ${PLACES[s.marker]}${s.boost ? `, com ${s.boost === 'contra' ? 'contra-ataque' : 'vantagem da falta'}` : ''}</p>`;
-    $('duel').innerHTML = `<div class="lado-duelo">${side(YOU)}</div><div class="resultado">${mid}</div><div class="lado-duelo">${side(AI)}</div>`;
+    $('duel').innerHTML = `<div class="lado-duelo">${side(YOU)}</div><div class="resultado">${mid}</div><div class="lado-duelo deles">${side(AI)}</div>`;
     // A barra é persistente para a transição de largura funcionar
     bar.className = `cabo ${v?.totals ? '' : 'parado'}`;
     bar.firstChild.style.width = `${share}%`;
@@ -150,7 +170,7 @@
     `<button type="button" class="${main ? 'primary' : 'quiet'}" data-key="${main ? 'main' : what}" data-do="${what}" ${off ? 'disabled' : ''}>${text}</button>`;
 
   function renderPlays() {
-    const show = s.phase === 'open' && yourTurn() && s.pendingBurn === null;
+    const show = !busy && s.phase === 'open' && yourTurn() && s.pendingBurn === null;
     if (!show) return ($('plays').innerHTML = '');
     const z = s.marker;
     const item = (type, note) => {
@@ -168,7 +188,10 @@
     let status = '', controls = '';
     const me = s.players[YOU], rival = s.players[AI];
     const uids = picked();
-    if (s.phase === 'over') {
+    if (busy) {
+      status = s.log[s.log.length - 1].text;
+      controls = button('skip', 'Pular animação');
+    } else if (s.phase === 'over') {
       status = 'Partida encerrada.';
       controls = button('end', 'Ver resultado', { main: true });
     } else if (s.phase === 'between') {
@@ -204,7 +227,14 @@
   function renderMarket() {
     const me = s.players[YOU];
     $('wallet').textContent = `${me.torcida} de Torcida`;
-    const off = (o) => (E.canShop(s) && me.torcida >= o.custo ? '' : 'disabled');
+    $('btn-market').textContent = `Mercado (${me.torcida})`;
+    $('btn-market').classList.toggle('chama', !busy && canBuy());
+    const open = market || (!busy && canBuy() && innerWidth > 960);
+    document.body.classList.toggle('com-mercado', open);
+    $('gaveta').inert = !open;
+    $('btn-market').setAttribute('aria-expanded', open);
+    fit();
+    const off = (o) => (!busy && E.canShop(s) && me.torcida >= o.custo ? '' : 'disabled');
     const list = E.offers(s, YOU);
     const info = (o) => {
       if (o.id === 'contusao') return `Carta inútil no topo do monte do rival. Restam ${o.qtd}.`;
@@ -220,20 +250,121 @@
         `<button type="button" class="chip" data-key="m${o.key}" data-buy="${o.key}" title="${FORMATIONS[o.id].texto}" aria-label="${o.id}: ${FORMATIONS[o.id].texto}" ${off(o)}>${o.id}</button>`).join('')}</div>`;
   }
 
-  function render() {
-    const focus = document.activeElement?.dataset?.key;
+  function renderScore() {
     const [me, opp] = s.players;
     const cardsOf = (pl) => (pl.faltas >= 2 ? '<i class="cartao vermelho" role="img" aria-label="um expulso"></i>' : pl.faltas ? '<i class="cartao" role="img" aria-label="um amarelo"></i>' : '');
     const half = s.lance > SETUP.lances ? 'gol de ouro' : s.lance > SETUP.lances / 2 ? '2º tempo' : '1º tempo';
-    $('score').innerHTML = `<i class="botao" style="${colors(teams[0])}"></i><span>${me.name}${cardsOf(me)}</span><b>${me.goals}</b> × <b>${opp.goals}</b><span>${opp.name}${cardsOf(opp)}</span><i class="botao" style="${colors(teams[1])}"></i><small>${E.minute(s)}', ${half}</small>`;
+    $('score').innerHTML = `<i class="botao" style="${colors(teams[0])}"></i><span>${me.name}${cardsOf(me)}</span><b>${shown[0]}</b> × <b>${shown[1]}</b><span>${opp.name}${cardsOf(opp)}</span><i class="botao" style="${colors(teams[1])}"></i><small>${E.minute(s)}', ${half}</small>`;
+    world?.setPanel(`${me.name} ${shown[0]} × ${shown[1]} ${opp.name}`, `${E.minute(s)}' ${half}`);
+  }
+
+  function render() {
+    const focus = document.activeElement?.dataset?.key;
+    const opp = s.players[AI];
+    renderScore();
     $('rival').innerHTML = `<strong>${opp.name}</strong><span class="leque" role="img" aria-label="${plural(opp.hand.length, 'carta', 'cartas')} na mão">${'<i class="verso"></i>'.repeat(opp.hand.length)}</span>
-      <span class="dado">${plural(opp.hand.length, 'carta', 'cartas')}, ${opp.torcida} de Torcida. ${opp.formation}: ${FORMATIONS[opp.formation].texto}</span>`;
-    renderPitch(); renderDuel(); renderPlays(); renderTurn(); renderHand(); renderMarket();
+      <span class="dado">${opp.torcida} de Torcida. ${opp.formation}: ${FORMATIONS[opp.formation].texto}</span>`;
+    $('cena').setAttribute('aria-label', `Bola: ${PLACES[s.marker]}. Posse do ${s.players[s.attacker].name}.`);
+    renderPlays(); renderTurn(); renderHand(); renderMarket();
     $('log').innerHTML = [...s.log].reverse().map((l) => `<li><span>${l.minuto}'</span>${l.text}</li>`).join('');
     if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]:not(:disabled)`)?.focus({ preventScroll: true });
   }
 
-  /* Fluxo: cada mudança de estado passa por aqui */
+  /* Encenação: compara o antes e o depois e chama a coreografia certa */
+  const snap = () => ({
+    phase: s.phase, attacker: s.attacker, lance: s.lance, last: s.last, type: s.duel?.type,
+    uids: new Set(s.duel?.cards.flat().map((c) => c.uid)), burned: s.players.map((p) => p.burned.length),
+    decks: s.players.map((p) => new Set(p.deck.map((c) => c.uid))), forms: s.players.map((p) => p.formation).join(), inPlay: s.players.map((p) => p.inPlay.length),
+  });
+
+  function act(change, origins) {
+    if (busy) return;
+    const pre = snap();
+    change();
+    return stage(pre, origins);
+  }
+  async function stage(pre, origins) {
+    clearTimeout(timer);
+    const mine = round;
+    busy = true;
+    render();
+    playing = animate(pre, origins).catch((err) => console.error(err));
+    await playing;
+    if (mine !== round) return;
+    busy = false;
+    W.clock.skipping = false;
+    refresh();
+  }
+
+  async function animate(pre, origins) {
+    if (!match) { shown = s.players.map((p) => p.goals); return renderDuel(); }
+    const jobs = [];
+    // Substituição e Carta de Gol
+    s.players.forEach((pl, p) => { if (s.phase !== 'between' && pl.inPlay.length > pre.inPlay[p]) float(CARDS[pl.inPlay[pl.inPlay.length - 1].id].nome, match.pileAt[p]); });
+
+    if (s.phase === 'duel') {
+      const d = s.duel;
+      for (const p of [0, 1]) {
+        const fresh = d.cards[p].filter((c) => !pre.uids.has(c.uid));
+        if (!fresh.length) continue;
+        match.aim(d.type);
+        world.go('disputa', 0.7);
+        await match.lay(p, d.cards[p].map((c, i) => ({ ...c, value: d.values[p][i] })), p === s.attacker ? 'atk' : 'def', origins);
+        renderDuel();
+        const fans = fresh.reduce((t, c) => t + (CARDS[c.id].torcida || 0), 0);
+        if (fans) {
+          float(`+${fans} de Torcida`, match.slot(p, 0, 1).p, 'torce');
+          world.excite[p] = Math.max(world.excite[p], 0.35);
+        }
+        await match.feint(p);
+      }
+    }
+
+    if (s.phase === 'between' && pre.phase !== 'between') {
+      const l = s.last, next = viewOf(), who = s.players[l.by].name;
+      if (l.totals) await W.wait(0.25);
+      renderDuel();
+      const burned = new Set(s.players.flatMap((p, i) => p.burned.slice(pre.burned[i]).map((c) => c.uid)));
+      jobs.push(match.sweep(burned));
+      const say = {
+        gol: () => { shown = s.players.map((p) => p.goals); renderScore(); $('score').classList.add('pulo'); banner('Gol!', `${who} marca: ${shown[0]} × ${shown[1]}`, l.by === YOU ? 'meu' : 'deles'); },
+        avanco: (at) => float(l.type === 'lancamento' ? 'Lançamento certo!' : 'Passou!', at),
+        desarme: (at) => float(l.type === 'chute' ? 'Defendeu!' : 'Roubou!', at, 'defesa'),
+        falta: (at) => float(s.players[1 - l.by].faltas >= SETUP.faltasMax ? 'Segundo amarelo: expulso!' : 'Falta! Amarelo', at),
+        impedimento: () => banner('Impedimento', `Bola do ${s.players[s.attacker].name}`),
+        segurou: (at) => float(`Segurou: +${l.extra} cartas`, at),
+        afastou: (at) => float('Afastou', at),
+      }[l.outcome];
+      document.body.classList.toggle('no-gol', l.type === 'chute');
+      if (l.outcome === 'gol') await match.shoot(true, next, say);
+      else if (l.outcome === 'desarme' && l.type === 'chute') await match.shoot(false, next, say);
+      else if (l.outcome === 'desarme') await match.steal(next, say);
+      else if (l.outcome === 'avanco') await match.pass(l.type, next, say);
+      else if (l.outcome === 'falta') await match.foul(s.players[1 - l.by].faltas >= SETUP.faltasMax, next, say);
+      else if (l.outcome === 'impedimento') await match.offside(next, say);
+      else if (l.outcome === 'segurou') await match.hold(next, say);
+      else await match.clear(next, say);
+      $('score').classList.remove('pulo');
+      document.body.classList.remove('no-gol');
+    } else if (s.phase === 'between') {
+      // Compras: a carta nova voa para o topo do monte
+      for (const p of [0, 1]) for (const c of s.players[p].deck) if (!pre.decks[p].has(c.uid)) {
+        float(c.id === 'contusao' ? 'Contusão!' : CARDS[c.id].nome, match.pileAt[p]);
+        await match.buy(p, c.id);
+      }
+      if (s.players.map((p) => p.formation).join() !== pre.forms) jobs.push(match.place(viewOf(), 0.8));
+    }
+
+    if (s.lance !== pre.lance) {
+      renderDuel();
+      if (s.lance === SETUP.lances / 2 + 1) banner('Segundo tempo', `Saída do ${s.players[s.attacker].name}`);
+      if (s.lance === SETUP.lances + 1) banner('Gol de ouro', 'Quem marcar vence');
+      jobs.push(match.place(viewOf(), 0.6));
+    }
+    await Promise.all(jobs);
+  }
+
+  /* Fluxo: depois de cada animação a vez segue por aqui */
   function refresh() {
     clearTimeout(timer);
     for (const uid of selected) if (!s.players[YOU].hand.some((c) => c.uid === uid)) selected.delete(uid);
@@ -242,28 +373,29 @@
       shopped = true;
       selected.clear();
       play = null;
-      if (s.last.outcome === 'gol') shout();
-      ai.shop(s, AI, level);
+      return act(() => ai.shop(s, AI, level));
     }
     render();
-    if (E.toAct(s) === AI) timer = setTimeout(() => { ai.step(s, AI, level); refresh(); }, THINK_MS);
-    else if (s.phase === 'between' && !canBuy()) timer = setTimeout(advance, AUTO_MS);
+    renderDuel();
+    match?.aim(s.duel?.type ?? (s.phase === 'open' && yourTurn() ? play : null));
+    if (match && world.view !== 'mesa' && s.phase !== 'duel') world.go(s.phase === 'over' ? 'festa' : 'mesa', 0.9);
+    if (s.phase === 'over') return;
+    if (E.toAct(s) === AI) timer = setTimeout(() => act(() => ai.step(s, AI, level)), THINK_MS / W.clock.speed);
+    else if (s.phase === 'between' && !canBuy()) timer = setTimeout(advance, AUTO_MS / W.clock.speed);
   }
 
-  function advance() {
-    E.next(s);
-    shopped = false;
-    if (s.phase === 'over') endedAt = Date.now();
-    refresh();
-    if (s.phase === 'over') showEnd();
-  }
-
-  function shout() {
-    const el = $('shout');
-    el.textContent = 'Gol!';
-    el.classList.remove('on');
-    void el.offsetWidth; // reinicia a animação
-    el.classList.add('on');
+  async function advance() {
+    const mine = round;
+    await act(() => { E.next(s); shopped = false; if (s.phase === 'over') endedAt = Date.now(); });
+    if (mine !== round || s.phase !== 'over') return;
+    if (match) {
+      world.excite[s.winner] = 1.6;
+      world.go('festa', 1.2);
+      world.confetti(W.v3(0, 4, -3), [teams[s.winner].cor, teams[s.winner].cor2, '#ffcb2e']);
+      banner('Fim de jogo', `${shown[0]} × ${shown[1]}`);
+      await W.wait(1.8);
+    }
+    if (mine === round) showEnd();
   }
 
   function summary() {
@@ -290,34 +422,82 @@
     $('dlg-end').showModal();
   }
 
+  const pick = (l) => l[Math.floor(Math.random() * l.length)];
+  // Evita adversário com botão da mesma cor ou com as cores invertidas
+  const rivalOf = (my) => pick(TEAMS.filter((t) => t.cor !== my.cor && t.cor !== my.cor2));
+  const chosen = () => TEAMS[Number(new FormData($('form-setup')).get('time'))];
+
+  // Atrás da tela de escolha, os dois times já aparecem em campo
+  function showTeams() {
+    teams = [chosen(), rivalOf(chosen())];
+    if (!match) return;
+    match.setTeams(teams);
+    match.place({ marker: 2, attacker: 0, lance: 1, forms: [new FormData($('form-setup')).get('formacao'), '4-4-2'], off: [false, false] }, 0);
+    world.setPanel('Vem pro Fut', `${teams[0].nome} × ${teams[1].nome}`);
+  }
+  let kept = null; // times da partida em andamento, para poder voltar a ela
+  async function openSetup() {
+    round++;
+    clearTimeout(timer);
+    W.clock.skipping = true;
+    W.flush();
+    await playing;
+    W.clock.skipping = false;
+    busy = false;
+    kept = s && s.phase !== 'over' ? teams : null;
+    $('btn-back').hidden = !kept;
+    document.body.classList.remove('em-jogo');
+    $('dlg-setup').showModal();
+    if (match) { match.aim(null); await match.sweep(); world.go('abertura', 1.1); }
+    showTeams();
+    fit();
+  }
+
+  async function resume() {
+    if (!kept) return;
+    $('dlg-setup').close();
+    teams = kept;
+    shown = s.players.map((p) => p.goals);
+    document.body.classList.add('em-jogo');
+    if (match) {
+      match.setTeams(teams);
+      match.place(viewOf(), 0);
+      world.go('mesa', 1);
+      const d = s.duel;
+      if (d) for (const p of [0, 1]) match.lay(p, d.cards[p].map((c, i) => ({ ...c, value: d.values[p][i] })), p === s.attacker ? 'atk' : 'def');
+    }
+    refresh();
+  }
+
   function start(form) {
     const data = new FormData(form);
-    const mine = Number(data.get('time'));
-    const pick = (l) => l[Math.floor(Math.random() * l.length)];
-    // Evita adversário com botão da mesma cor ou com as cores invertidas
-    const my = TEAMS[mine];
-    teams = [my, pick(TEAMS.filter((t) => t.cor !== my.cor && t.cor !== my.cor2))];
+    round++;
     level = data.get('nivel');
     s = E.createGame({ names: teams.map((t) => t.nome), formations: [data.get('formacao'), pick(Object.keys(FORMATIONS))] });
-    $('shout').classList.remove('on');
     selected.clear();
     play = null;
-    shopped = false;
+    shopped = market = busy = false;
+    shown = [0, 0];
     startedAt = Date.now();
-    buildPitch();
+    document.body.classList.add('em-jogo');
+    if (match) {
+      match.place(viewOf(), 0.9);
+      world.go('mesa', 1.6);
+      banner(`Saída do ${s.players[s.attacker].name}`, `${teams[0].nome} × ${teams[1].nome}`);
+    }
     refresh();
   }
 
   /* Eventos */
   $('hand').addEventListener('click', (e) => {
     const el = e.target.closest('[data-uid]');
-    if (!el || el.disabled) return;
+    if (!el || el.disabled || busy) return;
     const uid = Number(el.dataset.uid);
     const card = s.players[YOU].hand.find((c) => c.uid === uid);
-    if (s.pendingBurn === YOU) E.burnCard(s, YOU, uid);
-    else if (E.canUseAction(s, YOU, card)) E.useAction(s, YOU, uid);
-    else if (card.id === 'impedimento' && E.canOffside(s, YOU)) E.offside(s, YOU, uid);
-    else if (!selected.delete(uid)) selected.add(uid);
+    if (s.pendingBurn === YOU) return act(() => E.burnCard(s, YOU, uid));
+    if (E.canUseAction(s, YOU, card)) return act(() => E.useAction(s, YOU, uid));
+    if (card.id === 'impedimento' && E.canOffside(s, YOU)) return act(() => E.offside(s, YOU, uid));
+    if (!selected.delete(uid)) selected.add(uid);
     refresh();
   });
   $('plays').addEventListener('click', (e) => {
@@ -326,6 +506,11 @@
     play = el.dataset.play;
     refresh();
   });
+  // De onde cada carta escolhida sai voando
+  const origins = () => Object.fromEntries(picked().map((uid) => {
+    const r = slots.get(uid).getBoundingClientRect();
+    return [uid, { x: r.left + r.width / 2, y: r.top + r.height / 2 }];
+  }));
   const DO = {
     open: () => E.open(s, YOU, play, picked()),
     cover: () => E.cover(s, YOU, picked()),
@@ -340,19 +525,25 @@
     const what = el.dataset.do;
     if (what === 'end') return showEnd();
     if (what === 'next') return advance();
-    DO[what]();
-    selected.clear();
-    refresh();
+    if (what === 'skip') { W.clock.skipping = true; return W.flush(); }
+    if (busy) return;
+    const from = origins();
+    act(() => { DO[what](); selected.clear(); }, from);
   });
   $('market').addEventListener('click', (e) => {
     const el = e.target.closest('[data-buy]');
     if (!el || el.disabled) return;
-    E.buy(s, YOU, el.dataset.buy);
-    refresh();
+    act(() => E.buy(s, YOU, el.dataset.buy));
   });
-  $('btn-new').addEventListener('click', () => $('dlg-setup').showModal());
+  $('btn-new').addEventListener('click', openSetup);
+  $('btn-market').addEventListener('click', () => { market = !document.body.classList.contains('com-mercado'); render(); });
+  $('btn-speed').addEventListener('click', () => {
+    const v = (W.clock.speed = W.clock.speed === 1 ? 2 : 1);
+    $('btn-speed').textContent = `${v}×`;
+    document.documentElement.style.setProperty('--ritmo', v);
+  });
   $('btn-rules').addEventListener('click', () => $('dlg-rules').showModal());
-  $('btn-again').addEventListener('click', () => { $('dlg-end').close(); $('dlg-setup').showModal(); });
+  $('btn-again').addEventListener('click', () => { $('dlg-end').close(); openSetup(); });
   $('btn-copy').addEventListener('click', async () => {
     const [a, b] = s.players;
     const text = [`Vem pro Fut: ${a.name} ${a.goals} × ${b.goals} ${b.name}`, ...summary().map(([k, v]) => `${k}: ${v}`)].join('\n');
@@ -360,11 +551,13 @@
     catch { $('btn-copy').textContent = 'O navegador bloqueou a cópia'; }
   });
   $('form-setup').addEventListener('submit', (e) => start(e.target));
-  $('dlg-setup').addEventListener('cancel', (e) => { if (!s) e.preventDefault(); });
+  $('form-setup').addEventListener('change', (e) => { if (e.target.name !== 'nivel') showTeams(); });
+  $('dlg-setup').addEventListener('cancel', (e) => { e.preventDefault(); resume(); });
+  $('btn-back').addEventListener('click', resume);
 
   $('teams').innerHTML = TEAMS.map((t, i) =>
     `<label><input type="radio" name="time" value="${i}" ${i ? '' : 'checked'}><i class="botao" style="${colors(t)}"></i>${t.nome}</label>`).join('');
   $('formations').innerHTML = Object.entries(FORMATIONS).map(([id, f], i) =>
     `<label><input type="radio" name="formacao" value="${id}" ${i ? '' : 'checked'}> <strong>${id}</strong> ${f.texto}</label>`).join('');
-  $('dlg-setup').showModal();
+  openSetup();
 })();
