@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vem pro Fut</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="placar">
+  <h1>Vem pro Fut</h1>
+  <div id="score" class="score"></div>
+  <nav>
+    <button type="button" class="quiet" id="btn-rules">Regras</button>
+    <button type="button" class="quiet" id="btn-new">Nova partida</button>
+  </nav>
+</header>
+
+<main>
+  <div class="mesa">
+    <section id="rival" class="rival" aria-label="Adversário"></section>
+    <section class="campo" aria-label="Campo"><svg id="pitch" viewBox="0 0 1000 360" role="img"></svg></section>
+    <section id="duel" class="duel" aria-label="Cartas na mesa"></section>
+    <section class="vez">
+      <p id="status" role="status"></p>
+      <div id="controls" class="controls"></div>
+    </section>
+    <section id="hand" class="hand" aria-label="Sua mão"></section>
+    <p id="piles" class="piles"></p>
+  </div>
+
+  <aside class="lado">
+    <section aria-labelledby="t-market">
+      <div class="lado-topo"><h2 id="t-market">Mercado</h2><span id="wallet" class="wallet"></span></div>
+      <div id="market"></div>
+    </section>
+    <section aria-labelledby="t-log">
+      <h2 id="t-log">Lance a lance</h2>
+      <ol id="log" class="log"></ol>
+    </section>
+  </aside>
+</main>
+
+<dialog id="dlg-setup" aria-labelledby="t-setup">
+  <form method="dialog" id="form-setup">
+    <h2 id="t-setup">Escolha seu time</h2>
+    <div id="teams" class="teams"></div>
+    <fieldset>
+      <legend>Adversário</legend>
+      <label><input type="radio" name="nivel" value="normal" checked> Normal</label>
+      <label><input type="radio" name="nivel" value="facil"> Fácil</label>
+    </fieldset>
+    <fieldset>
+      <legend>Variações para testar</legend>
+      <label><input type="checkbox" name="fadiga" checked> Corrida Lateral no mercado (testa a fadiga)</label>
+      <label><input type="checkbox" name="blefe"> Blefe: jogar qualquer carta, valendo 0 se não servir</label>
+    </fieldset>
+    <button type="submit" class="primary">Começar partida</button>
+  </form>
+</dialog>
+
+<dialog id="dlg-rules" aria-labelledby="t-rules">
+  <h2 id="t-rules">Como se joga</h2>
+  <ul>
+    <li>São 9 rodadas. Quem fizer mais gols vence.</li>
+    <li>Quem ataca joga cartas viradas para baixo. Quem defende vê só a quantidade e responde.</li>
+    <li>Ataque maior: a bola anda 1 casa. Empate: nada muda. Defesa maior: a posse vira.</li>
+    <li>Passou da Grande área adversária, é gol. A bola volta ao meio e quem sofreu dá a saída.</li>
+    <li>O gol rende uma Carta de Gol para quem marcou e 3 de Torcida para quem sofreu.</li>
+    <li>Dribles dão 1 de Torcida quando jogados. Use a Torcida para comprar cartas no seu turno ou entre as rodadas.</li>
+    <li>Cartas compradas vão para o descarte. Contusão vai para o descarte do adversário.</li>
+    <li>Cartas com fadiga são queimadas depois do uso e ficam fora até o fim da partida.</li>
+    <li>Empate em gols: vale a soma de Ataque do baralho, depois o número de cartas, depois a moeda.</li>
+  </ul>
+  <form method="dialog"><button class="primary">Fechar</button></form>
+</dialog>
+
+<dialog id="dlg-end" aria-labelledby="t-end">
+  <h2 id="t-end"></h2>
+  <div id="end-body"></div>
+  <div class="controls">
+    <button type="button" class="primary" id="btn-again">Jogar de novo</button>
+    <button type="button" class="quiet" id="btn-copy">Copiar resumo</button>
+  </div>
+</dialog>
+
+<script src="src/cards.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/ui.js"></script>
+</body>
+</html>
