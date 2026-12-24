@@ -1,0 +1,163 @@
+/* Placar manual de estádio + álbum de figurinhas */
+:root{--noite:#0b241a;--grama:#14452f;--cal:#f4efdc;--ouro:#f2c14e;--tinta:#10251b;--alerta:#c8432f;
+  --condensada:"Arial Narrow","Roboto Condensed","Liberation Sans Narrow",Arial,sans-serif}
+*{box-sizing:border-box}
+html{background:var(--noite)}
+body{margin:0;color:var(--cal);font-family:var(--condensada);font-size:16px;line-height:1.25;
+  background:repeating-linear-gradient(90deg,#0f3022 0 90px,#0b271c 90px 180px);min-height:100vh}
+h1,h2,h3{margin:0;text-transform:uppercase;letter-spacing:.04em}
+h2{font-size:17px;border-bottom:2px solid rgba(244,239,220,.5);padding-bottom:3px;margin-bottom:8px}
+h2 small{font-size:12px;text-transform:none;letter-spacing:0;opacity:.7;font-weight:400}
+h3{font-size:12px;margin:6px 0 4px;opacity:.85}
+button,select{font:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
+
+.botao{background:var(--cal);color:var(--tinta);border:0;border-radius:3px;padding:9px 14px;font-weight:700;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+.botao:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.45)}
+.botao:disabled{opacity:.38;box-shadow:none}
+.botao.principal{background:var(--ouro)}
+.botao.mini{padding:4px 9px;font-size:13px}
+
+.escudo{display:inline-block;flex:none;width:24px;height:28px;vertical-align:middle;
+  background:linear-gradient(90deg,var(--a) 0 34%,var(--b) 34% 66%,var(--a) 66%);
+  clip-path:polygon(0 0,100% 0,100% 58%,50% 100%,0 58%);filter:drop-shadow(0 0 1px #fff)}
+.escudo.grande{width:54px;height:62px}
+.escudo.mini{width:11px;height:13px;margin-right:4px}
+
+/* abertura */
+.abertura{max-width:980px;margin:0 auto;padding:16px}
+.letreiro{background:#08140e;border:3px solid var(--cal);border-radius:6px;padding:18px;text-align:center;margin-bottom:20px}
+.letreiro h1{font-size:clamp(38px,10vw,80px);color:var(--ouro);line-height:1}
+.letreiro p{margin:8px 0 0}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.time{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;background:var(--grama);color:var(--cal);border:2px solid rgba(244,239,220,.3);border-radius:6px}
+.time strong{font-size:19px;text-transform:uppercase}
+.time span{font-size:13px}
+.time.on{border-color:var(--ouro);background:#1f5c40;box-shadow:0 0 0 2px var(--ouro)}
+.linha{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* mesa */
+.topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;background:#08140e;border-bottom:3px solid var(--cal)}
+.topo h1{font-size:22px;color:var(--ouro)}
+#rodada{font-weight:700;margin-right:auto}
+.topo label{font-size:13px}
+.rivais{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 12px 0}
+.rival{display:flex;gap:8px;align-items:flex-start;background:#08140e;border:2px solid transparent;border-radius:4px;padding:6px 8px;min-width:0}
+.rival div{min-width:0;display:flex;flex-direction:column}
+.rival span{font-size:13px}
+.rival b{font-size:17px;color:var(--ouro)}
+.rival .campo-rival{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8;font-size:12px}
+.rival .estilo{font-size:12px;opacity:.6}
+.rival em{font-style:normal;background:var(--alerta);border-radius:2px;padding:0 4px;font-size:12px;align-self:flex-start}
+.rival.vez{border-color:var(--ouro);background:#1b3a22}
+.dica{margin:8px 12px;padding:9px 12px;background:var(--cal);color:var(--tinta);border-radius:3px;border-left:8px solid var(--ouro);min-height:40px}
+.dica .botao{margin-left:8px;background:var(--ouro)}
+.alerta{display:block;background:var(--alerta);color:#fff;padding:4px 8px;margin:0 0 6px;border-radius:2px}
+.colunas{display:grid;grid-template-columns:300px minmax(0,1fr) 250px;gap:14px;padding:0 12px 100px;align-items:start}
+.colunas main{display:flex;flex-direction:column;gap:18px;min-width:0}
+.mapa{position:sticky;top:8px;min-width:0}
+.registro{position:sticky;top:8px;max-height:calc(100vh - 100px);overflow:auto;background:#08140e;padding:8px;border-radius:4px}
+.registro ol{list-style:none;margin:0;padding:0;font-size:13px}
+.registro li{padding:3px 0;border-bottom:1px solid rgba(244,239,220,.12)}
+.registro small{opacity:.6}
+
+/* figurinhas */
+.mao{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.mercado{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.oferta{display:flex;flex-direction:column;gap:5px}
+.oferta .carta{flex:1}
+.botoes{display:flex;flex-wrap:wrap;gap:4px}
+.botoes .botao{flex:1;padding:6px 3px;font-size:13px;white-space:nowrap}
+.botoes .troca{flex:0 1 auto;font-weight:400;padding-inline:7px}
+.botoes .compra:not(:disabled){background:var(--ouro)}
+.carta{--faixa:#2c6e49;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:142px;padding:0 7px 8px;text-align:left;background:var(--cal);color:var(--tinta);border:2px solid #fff;border-radius:7px;box-shadow:0 3px 0 rgba(0,0,0,.4);overflow:hidden;line-height:1.15}
+.carta .faixa{align-self:stretch;margin:0 -7px;padding:3px 27px 3px 6px;background:var(--faixa);color:#fff;font-size:10px;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.carta strong{font-size:16px}
+.carta .efeito{font-size:13px}
+.carta .custo{position:absolute;top:2px;right:3px;min-width:23px;height:23px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--ouro);color:var(--tinta);border:2px solid var(--tinta);font-weight:700;font-size:14px}
+.carta .custo.barato{background:#9be38a}
+.carta .grito{margin-top:auto;font-weight:700;font-size:17px;border-top:2px dashed rgba(16,37,27,.35);align-self:stretch}
+.carta .grito small{font-size:11px;font-weight:400}
+.carta .rodape{font-size:11px;opacity:.75;font-style:italic}
+.carta .placar{align-self:center;background:#08140e;color:var(--ouro);font-size:26px;font-weight:700;padding:0 10px;border-radius:3px}
+.carta .placar em{font-style:normal;font-size:16px;color:var(--cal);margin:0 4px}
+button.carta{font-family:inherit;width:100%}
+button.carta.pode:hover{transform:translateY(-3px)}
+.carta.pode{border-color:var(--ouro);box-shadow:0 0 0 2px var(--ouro),0 4px 0 rgba(0,0,0,.4)}
+.carta.marcada{background:#ffe9a8;box-shadow:0 0 0 4px var(--alerta)}
+.carta.vaga{align-items:center;justify-content:center;text-align:center;background:transparent;border:2px dashed rgba(244,239,220,.4);color:var(--cal);box-shadow:none;font-size:13px}
+.t-jogador{--faixa:#1d5fa8}.t-formacao{--faixa:#6b4fa0}.t-tecnico{--faixa:#9a5b12}.t-ataque{--faixa:#b3311f}
+.t-resultado{--faixa:#08140e}.t-lesao{--faixa:#6d6d6d}
+.carta.t-lesao{background:#e6e1d3}
+
+/* clube */
+.marcas{display:flex;align-items:center;gap:5px;margin-bottom:6px}
+.marcas i{width:16px;height:16px;border-radius:50%;border:2px solid var(--cal)}
+.marcas i.on{background:var(--alerta)}
+.gramado{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;background:var(--grama);border:2px solid rgba(244,239,220,.6);border-radius:4px;padding:8px}
+.gramado ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.gramado li{background:var(--cal);color:var(--tinta);border-left:6px solid var(--faixa,#2c6e49);border-radius:3px;padding:4px 6px}
+.gramado li span{display:block;font-size:12px}
+.gramado li.livre{background:transparent;color:var(--cal);border:1px dashed rgba(244,239,220,.45);font-size:12px;opacity:.7}
+.passiva{margin:0;font-size:13px}
+.pilhas{margin:6px 0 0;font-size:13px;opacity:.75}
+
+/* barra de ação e escolhas */
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#08140e;border-top:3px solid var(--cal)}
+.torcida{display:flex;align-items:baseline;gap:5px;min-width:78px}
+.torcida b{font-size:34px;line-height:1;color:var(--ouro)}
+.escolha{position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:30;width:min(760px,100%);max-height:68vh;overflow:auto;background:#08140e;border:3px solid var(--ouro);border-bottom:0;border-radius:10px 10px 0 0;padding:12px;box-shadow:0 -8px 30px rgba(0,0,0,.6)}
+.escolha p{margin:0 0 10px}
+.opcoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:10px;padding:4px}
+.opcao.marcada{background:var(--ouro)}
+.escolha>.principal{position:sticky;bottom:-4px;width:100%}
+.opcao small{display:block;font-weight:400}
+.escolhendo .colunas{padding-bottom:70vh}
+.veu{position:fixed;inset:0;z-index:40;background:rgba(3,12,8,.8);display:flex;align-items:center;justify-content:center;padding:12px}
+.folha{width:min(640px,100%);max-height:92vh;overflow:auto;background:var(--cal);color:var(--tinta);border-radius:8px;padding:18px}
+.folha h2{border-color:var(--tinta)}
+.folha li{margin-bottom:6px}
+.folha .botao{border:2px solid var(--tinta)}
+.rolar{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:center}
+th,td{padding:5px 4px;border-bottom:1px solid rgba(16,37,27,.25)}
+tbody th{text-align:left;white-space:nowrap}
+tr.eu{background:#ffe9a8}
+.criterios{font-size:13px}
+
+.mapa .vpf-mapa-times{margin-left:31%}
+.mapa .vpf-mapa-ficha strong{font-size:10px;letter-spacing:-.02em}
+@media (max-width:420px){
+  .veu{padding:6px}
+  .folha{padding:12px}
+  .fim table{font-size:13px}
+  .fim th,.fim td{padding:4px 2px}
+  .fim .escudo{display:none}
+}
+
+@media (max-width:1100px){
+  .colunas{grid-template-columns:280px minmax(0,1fr)}
+  .registro{position:static;grid-column:1/-1;max-height:300px}
+}
+@media (max-width:760px){
+  .rivais{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:8px}
+  .rival .estilo,.rival .campo-rival{display:none}
+  .dica{margin-inline:8px}
+  .colunas{display:flex;flex-direction:column;align-items:stretch;padding-inline:8px}
+  .mapa{position:static;order:2;display:flex;justify-content:center}
+  .mapa>*{width:100%}
+  .colunas .registro{order:3;position:static}
+  .mercado{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mao{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .mao .carta strong{font-size:14px}
+  .mao .carta .efeito{font-size:12px}
+  .barra{gap:6px}
+  .torcida{min-width:66px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .carta,.botao{transition:transform .12s}
+  .rival.vez{animation:pulso 1.2s ease-in-out infinite alternate}
+  @keyframes pulso{to{box-shadow:0 0 12px var(--ouro)}}
+}
