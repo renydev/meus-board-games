@@ -3,24 +3,29 @@ const assert = require('node:assert');
 require('../src/cards.js');
 const { DEFS, TIMES, INICIAL, RESERVA, JANELA } = globalThis.VPF.cards;
 
-const EFEITOS = ['torcida', 'comprarCartas', 'paraBanco', 'reciclar', 'trocaBanco', 'ganharCarta', 'ponto',
-  'marca', 'curar', 'ataqueTorcida', 'ataqueDescarte', 'ataqueMarca', 'escolha'];
+const EFEITOS = ['torcida', 'comprarCartas', 'paraBanco', 'reciclar', 'trocaBanco', 'ganharCarta', 'ponto', 'marca',
+  'curar', 'queimar', 'emprestar', 'ganharLesao', 'jogarTopo', 'apostar', 'ataqueTorcida', 'ataqueDescarte',
+  'ataquePreco', 'ataqueSuspende', 'ataqueTopo', 'ataqueLesao', 'escolha'];
 const AO_COMPRAR = ['torcida', 'comprarCartas', 'paraBanco', 'curar', 'ponto'];
-const PASSIVOS = ['torcidaTurno', 'torcidaPorTipo', 'desconto', 'cartaExtra', 'imune', 'curaTurno', 'trocaGratis', 'vagaBanco'];
+const PASSIVOS = ['torcidaTurno', 'torcidaPorTipo', 'desconto', 'cartaExtra', 'imune', 'curaTurno', 'trocaGratis',
+  'vagaBanco', 'pontoTurno', 'compraPorSofrido', 'bonusTopo'];
+const CONDICOES = ['setor', 'formacao', 'marcasMin', 'lesaoNaMao', 'cartasMin', 'cartasMax', 'jogadoresMin',
+  'jogadasMin', 'sofridosMin', 'semResultado'];
 const TIPOS = ['drible', 'jogador', 'formacao', 'tecnico', 'ataque', 'resultado', 'lesao'];
 
 function condicao(se) {
   if (!se) return;
   const chaves = Object.keys(se);
   assert.strictEqual(chaves.length, 1);
-  assert.ok(['setor', 'formacao', 'marcasMin', 'lesaoNaMao'].includes(chaves[0]));
+  assert.ok(CONDICOES.includes(chaves[0]));
   if (se.setor) assert.ok(['defesa', 'meio', 'ataque'].includes(se.setor));
 }
 function efeito(ef, aninhado) {
   assert.ok(EFEITOS.includes(ef.e), ef.e);
   condicao(ef.se);
   if (ef.e === 'ganharCarta') assert.ok(ef.custoMax > 0);
-  else if (!['trocaBanco', 'escolha'].includes(ef.e)) assert.ok(ef.v > 0);
+  else if (['ataqueLesao', 'ganharLesao'].includes(ef.e)) assert.strictEqual(DEFS[ef.id].tipo, 'lesao');
+  else if (!['trocaBanco', 'escolha', 'ataqueSuspende', 'emprestar', 'apostar'].includes(ef.e)) assert.ok(ef.v > 0);
   if (ef.e === 'escolha') {
     assert.ok(!aninhado);
     assert.ok(ef.opcoes.length >= 2 && ef.opcoes.length <= 3);
@@ -52,22 +57,21 @@ test('baralho inicial, reserva e times', () => {
   assert.deepStrictEqual(TIMES.map((t) => t.id), ['fornalha', 'gaviao', 'almirante', 'hercules', 'javali', 'tita', 'tubarao']);
 });
 
-test('composição da Janela', () => {
+test('composição da Janela: 8 vitrines', () => {
+  const { VITRINES, LESOES } = globalThis.VPF.cards;
   assert.strictEqual(new Set(JANELA.map((c) => c.id)).size, JANELA.length);
-  assert.ok(JANELA.length >= 28);
-  const porTipo = {};
-  const copias = [];
+  assert.strictEqual(VITRINES.length, 8);
+  Object.keys(LESOES).forEach((id) => assert.strictEqual(DEFS[id].tipo, 'lesao'));
+  const copias = VITRINES.map(() => []);
   for (const { id, qtd } of JANELA) {
     const d = DEFS[id];
-    assert.ok(d && qtd >= 1 && qtd <= 3, id);
+    assert.ok(d && qtd >= 1 && qtd <= 4, id);
     assert.ok(d.custo >= 2 && d.custo <= 8, id);
-    porTipo[d.tipo] = (porTipo[d.tipo] || 0) + qtd;
-    for (let i = 0; i < qtd; i++) copias.push(d);
+    assert.ok(!['resultado', 'lesao'].includes(d.tipo), id);
+    for (let i = 0; i < qtd; i++) copias[d.vitrine - 1].push(d);
   }
-  assert.deepStrictEqual(porTipo, { drible: 10, jogador: 14, formacao: 6, tecnico: 18, ataque: 12 });
-  assert.strictEqual(copias.length, 60);
-  assert.ok(copias.filter((d) => d.custo >= 3 && d.custo <= 6).length > 30);
-  const decisao = ['escolha', 'paraBanco', 'reciclar', 'trocaBanco', 'marca', 'ataqueTorcida', 'ataqueDescarte', 'ataqueMarca'];
-  assert.ok(copias.filter((d) => todos(d).some((e) => decisao.includes(e.e))).length >= 20);
-  assert.ok(copias.filter((d) => todos(d).some((e) => e.e === 'ponto')).length <= 6);
+  copias.forEach((lista, i) => {
+    assert.ok(lista.length >= 12, VITRINES[i]);
+    assert.ok(lista.filter((d) => d.custo <= 4).length >= 4, VITRINES[i]);
+  });
 });
