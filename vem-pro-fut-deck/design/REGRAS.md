@@ -7,7 +7,7 @@ Cada turno: **jogue a mão**, junte **torcida**, **contrate** cartas e passe. **
 
 ## 2. Preparação
 - Cada jogador escolhe um **time** (seção 10).
-- Baralho inicial de 10 cartas: 2 **Lesão**, 3 **Drible Bonito**, 3 **Drible Enfeite**, 2 **"Toma essa!"**. Cada um embaralha e compra 5.
+- Baralho inicial de 10 cartas: 2 **Lesão**, 3 **Drible Bonito**, 3 **Drible Enfeite**, 2 **Chega pra Lá** (do tipo "Toma essa!"). Cada um embaralha e compra 5.
 - **Janela de Transferências:** 8 vagas abertas, compartilhadas pelos 4. **Cada vaga é uma vitrine** com pilha própria: Elenco Cheio, Enxuto, Craques, Pontos Corridos, Roda a Bola, No Escuro, Casca-Grossa e Toma essa!. A carta comprada ou trocada é substituída por outra da mesma vitrine.
 - **Mercado fixo** (sempre à venda): Pedalada, Lençol, Empate 1×1, Vitória 2×1, Goleada 4×0.
 - **Departamento médico:** pilha de 6 Fisgadas, 6 Tornozelos e 4 Cirurgias.
@@ -54,7 +54,7 @@ Cada Lesão na mão pode ser **jogada** ou **segurada** (ocupa vaga na mão).
 ## 7. "Toma essa!"
 | Carta | Efeito |
 |---|---|
-| Toma essa! (inicial), Vaia | −1 / −2 de torcida no próximo turno (pode ficar negativa) |
+| Chega pra Lá (inicial), Vaia | −1 / −2 de torcida no próximo turno (pode ficar negativa) |
 | Cai-Cai, Apagão | descarta 1 / 2 cartas no começo do turno |
 | Atravessador | 1ª compra na Janela custa +2 |
 | Cartão Amarelo | o craque mais caro (ou a formação) fica suspenso um turno |

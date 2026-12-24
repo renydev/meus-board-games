@@ -264,3 +264,19 @@ tr.eu{background:#ffe9a8}
 @keyframes flutua{0%{opacity:0;translate:0 12px;scale:.7}15%{opacity:1;scale:1.1}75%{opacity:1}100%{opacity:0;translate:0 -46px}}
 @keyframes faixa{0%{opacity:0;scale:.6}12%,82%{opacity:1;scale:1}100%{opacity:0;translate:0 -20px}}
 @keyframes queima{0%{opacity:1;filter:none}35%{filter:sepia(1) saturate(6) hue-rotate(-25deg) drop-shadow(0 0 14px #ff8a1e)}100%{opacity:0;filter:brightness(.2) drop-shadow(0 0 22px #ff5a1e);translate:0 -60px;scale:.6;rotate:14deg}}
+
+/* ícones das mecânicas */
+.ic,.ficha{display:inline-flex;align-items:center;gap:2px;vertical-align:-.2em;white-space:nowrap}
+.ic svg,.ficha svg,.legenda svg{width:1.15em;height:1.15em;fill:currentColor;flex:none}
+.ficha{padding:0 4px 0 3px;border-radius:4px;background:rgba(16,37,27,.1);line-height:1.35}
+.ficha b{color:var(--tinta)}
+.ic-torcida{color:#9a6200}.ic-carta{color:#1d5fa8}.ic-ponto{color:#8a6d00}.ic-marca{color:#b3261a}
+.ic-cura{color:#1f7a45}.ic-queima{color:#c2500c}.ic-banco{color:#6b4a2b}.ic-descarte{color:#555}
+.ic-rival{color:#b3311f}.ic-escudo{color:#1d5fa8}
+.carta .efeito{line-height:1.45}
+.carta .grito .ficha{margin-top:3px;background:var(--ouro);color:var(--tinta);padding:0 7px 0 5px}
+.legenda{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:8px 0;padding:0}
+.legenda li{display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;background:var(--cal);font-size:13px}
+.legenda li span{color:var(--tinta)}
+.legenda.na-mesa{margin:0 0 8px}
+.legenda.na-mesa li{font-size:11px;padding:2px 6px}

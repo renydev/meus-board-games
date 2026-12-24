@@ -68,8 +68,8 @@
     return `<${tag} data-id="${id}" class="carta t-${d.tipo}${o.classe ? ' ' + o.classe : ''}"${attrs}>
       <span class="faixa">${TIPO[d.tipo]}${setor}</span>${custo}
       <strong>${esc(d.nome)}</strong>${placar}
-      <span class="efeito">${esc(d.texto)}</span>
-      ${d.torcida ? `<span class="grito">+${d.torcida} <small>torcida</small></span>` : ''}
+      <span class="efeito">${VPF.icones.formatar(esc(d.texto))}</span>
+      ${d.torcida ? `<span class="grito">${VPF.icones.torcida(d.torcida)}</span>` : ''}
       ${o.rodape ? `<span class="rodape">${o.rodape}</span>` : ''}
     </${tag}>`;
   }
@@ -101,6 +101,7 @@
         <li><b>Resultados</b> (Empate, Vitória, Goleada) fazem você subir no mapa na hora. Depois só sujam a mão. Máximo de 1 por turno.</li>
         <li><b>Encerre o turno.</b> Torcida que sobrar se perde. Você completa a mão até 5.</li>
       </ol>
+      <ul class="legenda">${VPF.icones.legenda()}</ul>
       <p><b>Jogadores</b> ficam em campo (até 3) e dão vantagens. Só há 1 <b>Formação</b>: a nova troca a antiga. <b>"Toma essa!"</b> atrapalha um rival: tira torcida, faz descartar, encarece a Janela, suspende um craque ou manda Lesão. Cada rival só pode ter 1 seu pendente, e nunca 2 cartas iguais. <b>Chama o VAR</b> na mão anula um ataque.</p>
       <p><b>Estratégias</b> (uma por vaga da Janela): elenco cheio, baralho enxuto, só craques, pontos sem Resultado, rodar o baralho, jogar no escuro (virar o topo) e casca-grossa (lucrar apanhando).</p>
       <p><b>Limpar o baralho:</b> mandar ao banco (ocupa vaga; a carta pode voltar) ou <b>queimar</b> (sai do jogo). Quando o baralho acaba, o descarte é embaralhado e vira o novo baralho.</p>
@@ -202,7 +203,7 @@
     const v = VPF.engine.vagasBanco(state, 0);
     const ficha = (c) => {
       const d = defs()[c.id];
-      return `<li class="t-${d.tipo}"><strong>${esc(d.nome)}</strong><span>${esc(d.texto)}</span></li>`;
+      return `<li class="t-${d.tipo}"><strong>${esc(d.nome)}</strong><span>${VPF.icones.formatar(esc(d.texto))}</span></li>`;
     };
     const vazias = (n, t) => Array.from({ length: Math.max(0, n) }, () => `<li class="livre">${t}</li>`).join('');
     const marcas = [1, 2, 3, 4, 5].map((n) => `<i class="${n <= j.marcas ? 'on' : ''}"></i>`).join('');
@@ -369,7 +370,7 @@
         <main>
           <section class="secao-mao"><h2>Sua mão</h2><div id="mao" class="mao"></div></section>
           <section class="secao-mesa"><h2>Sua mesa <small>jogadas neste turno</small></h2><div id="minhamesa" class="minhamesa"></div></section>
-          <section><h2>Janela de Transferências <small>disputada pelos 4</small></h2><div id="janela" class="mercado"></div></section>
+          <section><h2>Janela de Transferências <small>disputada pelos 4</small></h2><ul class="legenda na-mesa" aria-label="Legenda dos ícones">${VPF.icones.legenda()}</ul><div id="janela" class="mercado"></div></section>
           <section><h2>Mercado fixo <small>sempre à venda</small></h2><div id="fixo" class="mercado"></div></section>
           <section><h2>Seu clube</h2><div id="clube"></div></section>
         </main>

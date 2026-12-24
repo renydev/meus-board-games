@@ -48,7 +48,7 @@
     { marcas: 2, destino: 'banco' });
   add('drible-bonito', 'drible', 0, 1, 'Drible Bonito', 'A galera aplaude.');
   add('drible-enfeite', 'drible', 0, 1, 'Drible Enfeite', 'Não serve pra nada, mas é lindo.');
-  add('toma-essa', 'ataque', 0, 1, 'Toma essa!', 'Um rival começa o turno com −1 torcida.',
+  add('toma-essa', 'ataque', 0, 1, 'Chega pra Lá', 'Um rival começa o turno com −1 torcida.',
     { efeitos: [atkTorcida(1)] });
 
   // ---------- Reserva ----------
